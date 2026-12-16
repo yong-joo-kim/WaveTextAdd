@@ -177,7 +177,7 @@
   .drawer li .dur { color: var(--muted); font-size: 13px; }
   .drawer .sum { padding: 8px 12px; border-top: 1px solid var(--border-light); font-size: 13px; color: var(--muted); background: var(--surface-sub); }
 
-  /* 상태줄 (GoldWave 2줄 형식) */
+  /* 상태줄 (참고 화면의 2줄 형식) */
   .status { border-top: 1px solid var(--border); background: var(--surface); font-size: 13px; color: var(--text-sub); }
   .status .row { display: flex; height: 26px; align-items: center; }
   .status .row + .row { border-top: 1px solid var(--border-light); }
@@ -209,6 +209,131 @@
   .modal .body input.err { border: 2px solid var(--danger-50); }
   .modal .body .hint.err { color: var(--danger-60); font-weight: 700; }
   .note { margin-left: auto; background: var(--info-5); border: 1px solid var(--info-10); padding: 0 12px; font-size: 13px; color: var(--info-60); border-radius: var(--r-sm); }
+
+  /* ===== v0.2.0 대화 병합 ===== */
+  :root { --spk-c: var(--primary-50); --spk-a: var(--gray-70); }   /* 화자 색: 고객 파랑, 상담사 진회색 (참고 화면의 파랑·회색 겹쳐 보기와 같은 조합) */
+  .menubar > div.direct > span { color: var(--text); }
+  .status .c .ell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .drawer li .mgmark { font-size: 13px; padding: 0 6px; border-radius: var(--r-xs); border: 1px solid var(--border); background: var(--gray-5); color: var(--text-sub); white-space: nowrap; line-height: 20px; }
+  .drawer li .mgmark.done { color: var(--success-60); border-color: var(--success-10); background: var(--success-5); }
+  .help { z-index: 80; max-height: calc(100vh - 96px); overflow-y: auto; bottom: 48px; }
+  .help td.sub { background: var(--surface-sub); font-weight: 700; font-size: 13px; color: var(--secondary-70); }
+  .help .new { color: var(--info-60); font-size: 13px; }
+  .small.danger { color: var(--danger-60); border-color: var(--danger-10); }
+  .small.danger:hover { background: var(--danger-5); border-color: var(--danger-50); }
+  .small.danger:disabled { background: var(--gray-10); color: var(--gray-50); border-color: var(--gray-10); }
+  .modal .body .sect { grid-column: 1 / 4; font-size: 13px; font-weight: 700; color: var(--secondary-70); border-top: 1px solid var(--border-light); padding-top: 8px; margin-top: 4px; }
+  .modal .body { row-gap: 6px; }
+  .modal .body .hint { margin: -4px 0 2px; }
+
+  .mg-bg { z-index: 50; }
+  .mg { width: min(1392px, calc(100vw - 48px)); height: min(852px, calc(100vh - 48px)); background: var(--surface-bg); border-radius: var(--r-xl); box-shadow: var(--shadow-4); display: flex; flex-direction: column; overflow: hidden; }
+  .mg-h { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px 0 24px; background: var(--surface); border-bottom: 1px solid var(--border-light); }
+  .mg-h h3 { margin: 0; font-size: 19px; white-space: nowrap; }
+  .mg-h .key { font: 700 15px var(--mono); color: var(--text-sub); white-space: nowrap; }
+  .mg-h .demo { margin-left: auto; display: flex; align-items: center; gap: 8px; background: var(--info-5); border: 1px solid var(--info-10); border-radius: var(--r-sm); padding: 2px 8px; font-size: 13px; color: var(--info-60); }
+  .mg-h .demo select { height: 28px; border: 1px solid var(--border-input); border-radius: var(--r-md); font-size: 13px; background: var(--surface); }
+  .mg-h .x { width: 32px; height: 32px; border: 0; background: transparent; font-size: 20px; cursor: pointer; border-radius: var(--r-md); color: var(--text-sub); }
+  .mg-h .x:hover { background: var(--gray-5); }
+  .mg-tools { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--border); white-space: nowrap; }
+  .mg-tools .primary { margin-left: 0; font-size: 15px; }
+  .mg-tools kbd, .mg-k { font: 13px var(--mono); opacity: .85; font-weight: 400; }
+  .mg-off { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; }
+  .mg-off input { width: 96px; height: 32px; border: 1px solid var(--border-input); border-radius: var(--r-md); padding: 0 8px; text-align: right; font: 15px var(--mono); background: var(--surface); }
+  .mg-off input.err { border: 2px solid var(--danger-50); }
+  .mg-off input:disabled { background: var(--gray-10); color: var(--gray-50); border-color: var(--gray-10); }
+  .mg-off .rng { font-size: 13px; color: var(--muted); }
+  .mg-off .err-t { font-size: 13px; color: var(--danger-60); font-weight: 700; }
+  .mg-tools .field { flex-direction: row; align-items: center; gap: 6px; font-size: 15px; color: var(--text); }
+  .mg-batch { display: none; align-items: center; gap: 16px; padding: 8px 16px; background: var(--info-5); border-bottom: 1px solid var(--info-10); font-size: 15px; white-space: nowrap; }
+  .mg-batch.on { display: flex; }
+  .mg-batch .bar { width: 200px; height: 8px; border-radius: 4px; background: var(--gray-10); overflow: hidden; }
+  .mg-batch .bar > i { display: block; height: 100%; background: var(--accent); width: 0; }
+  .mg-batch .key { font: 700 15px var(--mono); }
+  .mg-batch .grow { flex: 1; }
+  .mg-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 8px; padding: 8px; }
+  .mg-right { display: grid; grid-template-rows: minmax(0, 7fr) minmax(0, 5fr); gap: 8px; min-height: 0; min-width: 0; }
+  .mg-list .filter { display: flex; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border-light); }
+  .mg-list .filter input, .mg-list .filter select { height: 32px; border: 1px solid var(--border-input); border-radius: var(--r-md); padding: 0 8px; background: var(--surface); min-width: 0; }
+  .mg-list .filter input { flex: 1; }
+  .mg-list ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+  .mg-list li { display: grid; grid-template-columns: 22px 1fr auto; grid-template-rows: auto auto; column-gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--gray-5); cursor: pointer; }
+  .mg-list li:hover { background: var(--accent-2); }
+  .mg-list li.cur { background: var(--primary-10); }
+  .mg-list li.busy-lock { cursor: not-allowed; }
+  .mg-list li .st { grid-row: 1 / 3; align-self: center; text-align: center; font-size: 17px; }
+  .mg-list li .nm { font: 700 15px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mg-list li .dur { color: var(--muted); font: 13px var(--mono); align-self: center; }
+  .mg-list li .sx { grid-column: 2 / 4; font-size: 13px; color: var(--text-sub); }
+  .st.ok { color: var(--success-60); } .st.todo { color: var(--gray-50); } .st.warn { color: var(--warning-60); } .st.run { color: var(--primary-50); }
+  .mg-list .navrow { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border-light); }
+  .mg-list .navrow button { flex: 1; }
+  .mg-list .sum { padding: 6px 12px; border-top: 1px solid var(--border-light); font-size: 13px; color: var(--muted); background: var(--surface-sub); }
+  .mg-waves { flex: 1; min-height: 0; display: grid; grid-template-rows: 1fr 1fr; background: var(--wave-bg); }
+  .mg-ch { position: relative; min-height: 0; }
+  .mg-ch + .mg-ch { border-top: 1px solid var(--border); }
+  .mg-ch canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: pointer; }
+  .who { position: absolute; left: 48px; top: 6px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: var(--r-sm); font-size: 13px; line-height: 24px; border: 1px solid; pointer-events: none; }
+  .who::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: currentColor; }
+  .who.c { color: var(--primary-60); background: var(--primary-5); border-color: var(--primary-20); }
+  .who.a { color: var(--gray-90); background: var(--gray-10); border-color: var(--gray-30); }
+  .who b { font-weight: 700; }
+  .who .n { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: currentColor; font-size: 12px; font-weight: 700; line-height: 1; }
+  .who .n { color: #fff; } .who.c .n { background: var(--primary-50); } .who.a .n { background: var(--gray-70); }
+  .who::before { display: none; }
+  .who .f { color: var(--text-sub); font-weight: 400; }
+  .who .mute { color: var(--warning-60); font-weight: 700; }
+  .who .mute:empty { display: none; }
+  .mg-miss { position: absolute; inset: 0; display: grid; place-items: center; background: var(--warning-5); color: var(--warning-60); font-weight: 700; text-align: center; line-height: 1.8; }
+  .mg-ruler { height: 24px; display: block; width: 100%; border-top: 1px solid var(--border-light); }
+  .mg-over { height: 36px; display: block; width: 100%; border-top: 1px solid var(--border-light); background: var(--gray-5); cursor: pointer; }
+  .pane-h .lcd { font-size: 17px; padding: 2px 10px; margin-left: 0; }
+  .tabs { display: flex; gap: 0; align-self: stretch; }
+  .tabs button { border: 0; background: transparent; padding: 0 14px; font-size: 15px; cursor: pointer; border-bottom: 3px solid transparent; color: var(--text-sub); white-space: nowrap; }
+  .tabs button.on { color: var(--primary-60); border-bottom-color: var(--primary-50); font-weight: 700; }
+  .tabs button:hover { background: var(--gray-5); }
+  .dlg { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 8px 0; font-size: 17px; line-height: 1.5; outline: none; background: var(--surface); }
+  .dlg:focus { box-shadow: inset 0 0 0 2px var(--focus); }
+  .dlg[contenteditable=false] { background: var(--gray-5); color: var(--gray-60); }
+  .dlg .ln { padding: 2px 16px 2px 12px; border-left: 4px solid transparent; cursor: text; }
+  .dlg .ln.c { border-left-color: var(--spk-c); }
+  .dlg .ln.a { border-left-color: var(--spk-a); }
+  .dlg .ln.now { background: var(--warning-5); box-shadow: inset 0 0 0 1px var(--warning-10); }
+  .dlg .ln.now .tm::after { content: " ▶"; color: var(--warning-60); }
+  .dlg .tm { font: 15px var(--mono); color: var(--text-sub); }
+  .dlg .sp { font-weight: 700; }
+  .dlg .sp.c { color: var(--primary-60); }
+  .dlg .sp.a { color: var(--gray-90); }
+  .ro { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .ro .info { margin: 8px 12px 0; padding: 4px 12px; font-size: 13px; color: var(--info-60); background: var(--info-5); border: 1px solid var(--info-10); border-radius: var(--r-sm); }
+  .ro textarea { flex: 1; min-height: 0; resize: none; border: 0; padding: 12px 16px; font-size: 17px; line-height: 1.5; background: var(--gray-5); color: var(--text); outline: none; }
+  .mg-empty { flex: 1; display: grid; place-items: center; text-align: center; color: var(--muted); line-height: 1.8; background: var(--surface); }
+  .mg-empty b.big { font-size: 17px; color: var(--text); }
+  .mg-f { background: var(--surface); border-top: 1px solid var(--border); }
+  .mg-f .row { display: flex; align-items: center; gap: 12px; padding: 8px 16px; font-size: 13px; color: var(--text-sub); }
+  .mg-f .row .msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mg-f .row .step { font-weight: 700; color: var(--text); white-space: nowrap; }
+  .ask-bg { z-index: 66; }
+  .modal.ask { width: 600px; }
+  .ask-body { padding: 4px 24px 16px; line-height: 1.6; }
+  .ask-body p { margin: 0 0 8px; }
+  .ask-body .path { font: 13px var(--mono); color: var(--text-sub); background: var(--gray-5); border: 1px solid var(--border-light); border-radius: var(--r-sm); padding: 4px 8px; margin: 4px 0 8px; }
+  .ask-body label.opt { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--r-md); margin-bottom: 8px; cursor: pointer; }
+  .ask-body label.opt:has(input:checked) { border-color: var(--primary-50); background: var(--primary-5); }
+  .ask-body label.opt small { display: block; color: var(--muted); font-size: 13px; }
+  .ask-body .cnt { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .ask-body .res { max-height: 300px; overflow-y: auto; border: 1px solid var(--border-light); border-radius: var(--r-md); }
+  .ask-body .res h5 { margin: 0; padding: 4px 12px; font-size: 13px; background: var(--surface-sub); border-bottom: 1px solid var(--border-light); }
+  .ask-body .res div { padding: 2px 12px; font-size: 13px; }
+  .ask-body .res .k { font-family: var(--mono); font-weight: 700; }
+  .badge.fail { color: var(--danger-60); border-color: var(--danger-10); background: var(--danger-5); font-weight: 700; }
+  .badge.fail::before { content: "✕ "; }
+  .badge.skip::before { content: "– "; }
+  .badge.offchg { color: var(--warning-60); border-color: var(--warning-10); background: var(--warning-5); font-weight: 700; }
+  .badge.offchg::before { content: "⚠ "; }
+  .badge.nopair { color: var(--warning-60); border-color: var(--warning-10); background: var(--warning-5); }
+  .badge.nopair::before { content: "⚠ "; }
+  .badge.none::before { content: "○ "; }
 </style>
 </head>
 <body>
@@ -221,7 +346,7 @@
   <div class="note">화면 시안입니다. 소리 재생과 음성인식은 동작을 흉내만 냅니다. <a href="#" data-act="help">단축키(F1)</a></div>
 </div>
 
-<!-- 메뉴 (GoldWave 메뉴 중 필요한 항목만 남김) -->
+<!-- 메뉴 (참고 화면 메뉴 중 필요한 항목만 남김) -->
 <div class="menubar" id="menubar">
   <div><span>파일(F)</span>
     <div class="menu">
@@ -268,6 +393,9 @@
       <div data-act="health">서버 연결 확인</div>
     </div>
   </div>
+  <!-- 누르면 바로 창이 열리는 실행 메뉴 -->
+  <div class="direct"><span data-act="openAuto" title="자동분할생성 창 열기 (F6)">자동분할생성(A)</span></div>
+  <div class="direct"><span data-act="openMerge" title="대화 병합 창 열기 (F7) — v0.2.0 추가">대화병합(M)</span></div>
   <div><span>설정(O)</span>
     <div class="menu">
       <div data-act="settings">음성인식 서버 설정…</div>
@@ -457,6 +585,21 @@
     <tr><td><kbd>PgUp</kbd> <kbd>PgDn</kbd></td><td>이전 / 다음 파일</td></tr>
     <tr><td><kbd>Shift+↑ ↓</kbd></td><td>확대 / 축소</td></tr>
     <tr><td><kbd>Ctrl+L</kbd></td><td>파일 목록</td></tr>
+    <tr><td><kbd>F6</kbd></td><td>자동분할생성 창 열기</td></tr>
+    <tr><td><kbd>F7</kbd></td><td>대화 병합 창 열기 <span class="new">v0.2.0</span></td></tr>
+    <tr><td colspan="2" class="sub">대화 병합 창 안 <span class="new">v0.2.0</span></td></tr>
+    <tr><td><kbd>F5</kbd></td><td>대화병합 실행</td></tr>
+    <tr><td><kbd>Ctrl+F5</kbd></td><td>다시 인식 (확인 창)</td></tr>
+    <tr><td><kbd>Ctrl+Shift+F5</kbd></td><td>전체 쌍 일괄 처리</td></tr>
+    <tr><td><kbd>Ctrl+S</kbd></td><td>대화록 저장</td></tr>
+    <tr><td><kbd>Space</kbd></td><td>재생 / 일시정지 (대화록 편집 중에는 글자 입력)</td></tr>
+    <tr><td><kbd>Ctrl+1 2 3</kbd></td><td>재생 대상: 양쪽 / 고객만 / 상담사만</td></tr>
+    <tr><td><kbd>← →</kbd></td><td>재생 위치 0.1초 이동 (Shift: 1초)</td></tr>
+    <tr><td><kbd>Shift+↑ ↓</kbd></td><td>두 파형 함께 확대 / 축소</td></tr>
+    <tr><td><kbd>Shift+S</kbd> <kbd>Shift+A</kbd></td><td>고른 발화 맞춤 / 전체 보기</td></tr>
+    <tr><td><kbd>Ctrl+↑ ↓</kbd></td><td>두 파형 세로 확대 / 축소</td></tr>
+    <tr><td><kbd>PgUp</kbd> <kbd>PgDn</kbd></td><td>이전 / 다음 쌍</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>창 닫기 (처리 중이면 중지 확인)</td></tr>
   </table>
 </div>
 <div class="modal-bg" id="dirModal">
@@ -466,13 +609,174 @@
       <span>원본 음성 폴더 <b class="req" title="필수">*</b></span><input id="dirSrc" value="D:\녹취\20241119" aria-required="true"><button class="small" data-act="pickSrc">찾아보기…</button>
       <span class="hint" id="dirSrcHint">필수 입력입니다. 아래 폴더를 비워 두면 이 폴더 아래에 만듭니다.</span>
       <span>원본 음성인식 Text</span><input id="dirFull"><button class="small" data-act="pickFull">찾아보기…</button>
-      <span class="hint">원본 전체 음성인식 결과 <b>원본이름.stt.txt</b></span>
-      <span>분할 Wav</span><input id="dirWav"><button class="small" data-act="pickWav">찾아보기…</button>
-      <span class="hint">분할 음성파일 <b>원본이름.part-1.wav</b>, part-2.wav …</span>
-      <span>분할 음성인식 Text</span><input id="dirTxt"><button class="small" data-act="pickTxt">찾아보기…</button>
-      <span class="hint">분할 음성파일 음성인식 결과 <b>원본이름.stt-1.txt</b>, stt-2.txt …</span>
+      <span class="hint">원본 전체 인식 <b>원본이름.stt.txt</b> · 대화 병합 채널 인식(<b>키_rx</b>/<b>키_tx.stt.txt</b>) 공용</span>
+      <span>사용자 분할 음성 Wav</span><input id="dirWav"><button class="small" data-act="pickWav">찾아보기…</button>
+      <span class="hint">직접 자른 분할 음성 <b>원본이름.part-1.wav</b>, part-2.wav …</span>
+      <span>사용자 분할 음성인식 Text</span><input id="dirTxt"><button class="small" data-act="pickTxt">찾아보기…</button>
+      <span class="hint">직접 자른 분할 음성의 문장 <b>원본이름.stt-1.txt</b>, stt-2.txt …</span>
+      <span>자동 분할 음성 Wav</span><input id="dirAutoWav"><button class="small" data-act="pickAutoWav">찾아보기…</button>
+      <span class="hint">자동분할생성 [선택 저장] 분할 음성 <b>원본이름.part-N.wav</b></span>
+      <span>자동 분할 음성인식 Text</span><input id="dirAutoTxt"><button class="small" data-act="pickAutoTxt">찾아보기…</button>
+      <span class="hint">자동분할생성 [선택 저장] 문장 <b>원본이름.stt-N.txt</b></span>
+      <span>병합 음성 Wav</span><input id="dirMergeWav"><button class="small" data-act="pickMergeWav">찾아보기…</button>
+      <span class="hint" id="dirMergeWavHint">대화 병합 스테레오 음성(L 고객 · R 상담사) <b>키.merge.wav</b></span>
+      <span>병합 음성인식 Text</span><input id="dirMergeTxt"><button class="small" data-act="pickMergeTxt">찾아보기…</button>
+      <span class="hint" id="dirMergeTxtHint">대화록 <b>키.merge.stt.txt</b> · 단어·화자·시각·보정 기록 <b>키.merge.stt.json</b></span>
     </div>
     <div class="foot"><button class="small" data-act="closeDir">취소</button><button class="small blue" data-act="applyDir">확인</button></div>
+  </div>
+</div>
+
+<!-- ===== 대화 병합 창 (v0.2.0, 모달) ===== -->
+<div class="modal-bg mg-bg" id="mgModal" role="dialog" aria-modal="true" aria-labelledby="mgTitle">
+  <div class="mg">
+    <div class="mg-h">
+      <h3 id="mgTitle">대화 병합</h3>
+      <span class="key" id="mgKey"></span>
+      <label class="demo">시안 상태 바로 보기
+        <select id="mgDemo">
+          <option value="">— 고르기 —</option>
+          <option value="done">병합 완료 쌍 (기본)</option>
+          <option value="todo">미처리 쌍 · 결과 없음</option>
+          <option value="nopair">짝 없음 쌍</option>
+          <option value="offset">보정 변경됨</option>
+          <option value="edit">대화록 수정됨</option>
+          <option value="play">재생 중 · 현재 발화 강조</option>
+          <option value="tabrx">고객 인식 탭 (읽기 전용)</option>
+          <option value="single">한 쌍 처리 중</option>
+          <option value="remerge">다시 병합 확인 창</option>
+          <option value="rerec">다시 인식 확인 창</option>
+          <option value="nojson">단어 시간 없음 확인 창</option>
+          <option value="batchsel">일괄 처리 선택 창</option>
+          <option value="batchrun">일괄 처리 중</option>
+          <option value="batchres">일괄 처리 결과 창</option>
+          <option value="batchstop">일괄 처리 결과 창 (중지)</option>
+        </select>
+      </label>
+      <button class="x" data-act="mgClose" title="닫기 (Esc)" aria-label="닫기">✕</button>
+    </div>
+
+    <!-- 도구 모음 -->
+    <div class="mg-tools">
+      <button class="primary" id="mgRun" data-act="mgRun" title="고른 쌍을 병합하고 두 채널을 인식해 대화록을 만듭니다 (F5)">▶ 대화병합 실행 <span class="mg-k">F5</span></button>
+      <button class="small" id="mgReRec" data-act="mgReRec" title="두 채널을 새로 인식해 채널 결과와 대화록을 덮어씁니다 (Ctrl+F5)">다시 인식</button>
+      <button class="small" id="mgBatch" data-act="mgBatch" title="폴더 안 모든 쌍을 차례로 처리합니다 (Ctrl+Shift+F5)">전체 쌍 일괄 처리</button>
+      <div class="sep"></div>
+      <label class="mg-off" title="상담사(tx) 시작 보정. +값은 상담사를 뒤로 미루고, −값은 상담사 앞부분을 잘라 냅니다. 정수 ms, −5000 ~ +5000">상담사 시작 보정
+        <input type="number" id="mgOff" value="0" step="10" min="-5000" max="5000"> ms
+        <span class="rng" id="mgOffRng">(−5000 ~ +5000)</span>
+      </label>
+      <span class="badge offchg" id="mgOffChg" style="display:none">보정 변경됨(다시 병합 필요)</span>
+      <span class="mg-off err-t" id="mgOffErr" style="display:none">−5000 ~ +5000 사이 정수만 입력</span>
+      <div class="sep"></div>
+      <label class="field" title="음성을 재생 속도에 맞춰 서버로 보냅니다. 메인 창 도구 모음과 같은 설정값입니다">리얼타임 페이싱
+        <select id="mgPace"><option value="0" selected>사용 안 함</option><option value="1">사용</option></select>
+      </label>
+    </div>
+
+    <!-- 일괄 처리 진행 띠 (처리 중에만 표시) -->
+    <div class="mg-batch" id="mgBatchBar" role="status">
+      <b>● 일괄 처리 중</b>
+      <span>전체 <b id="mgBN">0 / 0</b>쌍</span>
+      <span class="bar"><i id="mgBBar"></i></span>
+      <span>현재 쌍 <span class="key" id="mgBKey">-</span></span>
+      <span id="mgBStep">-</span>
+      <span class="bar" style="width:140px"><i id="mgBCh"></i></span>
+      <span id="mgBPct" style="font-family:var(--mono)">0%</span>
+      <span class="grow"></span>
+      <span style="font-size:13px;color:var(--muted)">처리 중에도 파형 보기·재생은 됩니다</span>
+      <button class="small danger" data-act="mgStop" title="1초 안에 멈춥니다. 진행 중이던 쌍은 미처리로 남습니다">■ 중지</button>
+    </div>
+
+    <div class="mg-body">
+      <!-- 왼쪽: 쌍 목록 -->
+      <section class="pane mg-list">
+        <div class="pane-h"><span class="t">쌍 목록</span><span class="sub" id="mgDir"></span></div>
+        <div class="filter">
+          <input id="mgQ" placeholder="키 검색 (예: 1028)">
+          <select id="mgFlt"><option value="all">전체</option><option value="todo">미처리</option><option value="done">병합 완료</option><option value="nopair">짝 없음</option></select>
+        </div>
+        <ul id="mgList"></ul>
+        <div class="navrow"><button class="small" id="mgPrevB" data-act="mgPrev" title="이전 쌍 (PgUp)">◀ 이전</button><button class="small" id="mgNextB" data-act="mgNext" title="다음 쌍 (PgDn)">다음 ▶</button></div>
+        <div class="sum" id="mgSum"></div>
+      </section>
+
+      <div class="mg-right">
+        <!-- 2단 파형 -->
+        <section class="pane">
+          <div class="pane-h">
+            <span class="t">대화 파형</span>
+            <span class="seg-toggle" id="mgTarget" title="재생 대상 (Ctrl+1 양쪽 / Ctrl+2 고객만 / Ctrl+3 상담사만)">
+              <button data-t="both" class="on">양쪽</button><button data-t="rx">고객만</button><button data-t="tx">상담사만</button>
+            </span>
+            <button class="small blue" id="mgPlay" data-act="mgPlay" title="재생 / 일시정지 (Space)">▶ 재생</button>
+            <button class="small" data-act="mgStopPlay" title="정지: 재생 위치를 처음으로">■ 정지</button>
+            <span class="lcd" id="mgLcd">00:00:00.0</span>
+            <span class="right">
+              <span class="badge" id="mgView">보기 -</span>
+              <button class="small" data-act="mgZin" title="확대 (Shift+↑)">확대</button>
+              <button class="small" data-act="mgZout" title="축소 (Shift+↓)">축소</button>
+              <button class="small" data-act="mgZall" title="전체 보기 (Shift+A)">전체</button>
+            </span>
+          </div>
+          <div class="mg-waves">
+            <div class="mg-ch">
+              <span class="who c"><span class="n">1</span><b>고객</b> rx · L <span class="f" id="mgRxF"></span><span class="mute" id="mgRxMute"></span></span>
+              <canvas id="mgCvRx"></canvas>
+              <div class="mg-miss" id="mgRxMiss" style="display:none"></div>
+            </div>
+            <div class="mg-ch">
+              <span class="who a"><span class="n">2</span><b>상담사</b> tx · R <span class="f" id="mgTxF"></span><span class="mute" id="mgTxMute"></span></span>
+              <canvas id="mgCvTx"></canvas>
+              <div class="mg-miss" id="mgTxMiss" style="display:none"></div>
+            </div>
+          </div>
+          <canvas class="mg-ruler" id="mgRuler"></canvas>
+          <canvas class="mg-over" id="mgOver" title="전체 보기 띠: 고객(파랑)·상담사(회색)를 겹쳐 보여 줍니다. 누르면 보기 위치를 옮깁니다"></canvas>
+        </section>
+
+        <!-- ③ 결과 탭 -->
+        <section class="pane">
+          <div class="pane-h">
+            <span class="no">3</span>
+            <span class="tabs" role="tablist" id="mgTabs">
+              <button role="tab" data-tab="dlg" class="on">대화록</button><button role="tab" data-tab="rx">고객 인식</button><button role="tab" data-tab="tx">상담사 인식</button>
+            </span>
+            <span class="badge" id="mgState">-</span>
+            <span class="right">
+              <button class="small blue" id="mgSave" data-act="mgSave" title="대화록 저장 (Ctrl+S)" disabled>저장</button>
+            </span>
+          </div>
+          <div id="mgTabDlg" class="ro">
+            <div class="dlg" id="mgDlg" contenteditable="true" spellcheck="false" aria-label="대화록"></div>
+            <div class="mg-empty" id="mgDlgEmpty" style="display:none"></div>
+          </div>
+          <div id="mgTabRo" class="ro" style="display:none">
+            <div class="info" id="mgRoInfo"></div>
+            <textarea id="mgRoText" readonly></textarea>
+          </div>
+          <div class="pane-f"><span class="ell" id="mgPath"></span><span class="grow"></span><span id="mgHint" style="color:var(--muted)">줄을 누르면 그 시각으로 이동</span></div>
+        </section>
+      </div>
+    </div>
+
+    <div class="mg-f">
+      <div class="progress"><i id="mgProg"></i></div>
+      <div class="row">
+        <span class="step" id="mgStep"></span>
+        <span class="msg" id="mgMsg">준비</span>
+        <button class="small" data-act="mgClose" title="닫기 (Esc)">닫기</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 확인·선택·결과 창 (공용) -->
+<div class="modal-bg ask-bg" id="askModal" role="alertdialog" aria-modal="true" aria-labelledby="askTitle">
+  <div class="modal ask">
+    <h4 id="askTitle"></h4>
+    <div class="ask-body" id="askBody"></div>
+    <div class="foot" id="askFoot"></div>
   </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -484,9 +788,16 @@
   const FILES = [];
   const names = ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012"];
   const durs = [12.44, 9.87, 21.03, 15.6, 7.92, 18.212, 11.3, 42.64, 8.75, 14.06, 19.9, 10.33];
+  // v0.2.0: 송수신 화자분리 파일(_rx 고객 / _tx 상담사)도 지금처럼 각각 원본으로 보여 주고, 짝이 있으면 "병합 ✔/○"를 덧붙인다
+  // 앞의 세 키는 data/sample 실제 구성(1033은 tx만 있음), 뒤의 세 키는 일괄 처리 흐름을 보이기 위한 시안용 가상 쌍
+  [["20241119164515_1028", 329.5, true], ["20241119164649_1005", 70.5, true], ["20241119170140_1033", 95.24, false],
+   ["20241119171830_1040", 142.8, true], ["20241119172215_1047", 58.3, true], ["20241119173002_1052", 211.6, true]].forEach(([k, d, hasRx]) => {
+    if (hasRx) FILES.push({ name: `${k}_rx.wav`, dur: d, pairs: [], pairKey: k, side: "rx" });
+    FILES.push({ name: `${k}_tx.wav`, dur: d, pairs: [], pairKey: k, side: "tx" });
+  });
   names.forEach((n, i) => FILES.push({ name: `20241119170140_${n}.wav`, dur: durs[i], pairs: i < 3 ? [{}, {}] : [] }));
   const TOTAL = 3452;
-  let cur = 5;
+  let cur = 16; // 20241119170140_0006.wav (18.212초, 기존 시안 첫 화면)
 
   const SENT = "네 안녕하세요 고객센터 상담원 김지은입니다 무엇을 도와드릴까요 지난달 요금이 평소보다 많이 나와서요 확인 부탁드립니다 네 고객님 본인 확인을 위해 생년월일 여섯 자리 말씀해 주시겠어요 팔칠 공삼 일오입니다 감사합니다 잠시만 기다려 주세요";
 
@@ -524,13 +835,21 @@
   const base = () => FILES[cur].name.replace(/\.wav$/i, "");
   const MAX_SEG = 30; // 발췌 최대 길이(초)
   let SRC_DIR = "D:\\녹취\\20241119"; // 원본 음성 폴더 (필수)
-  const DIRS = { wav: "", txt: "", full: "" }; // 비우면 각각 원본 음성 폴더 아래 part-wav / part-stt / full-stt
-  const wavDir = () => DIRS.wav || `${SRC_DIR}\\part-wav`;
-  const txtDir = () => DIRS.txt || `${SRC_DIR}\\part-stt`;
-  const fullDir = () => DIRS.full || `${SRC_DIR}\\full-stt`;
+  // 저장 폴더 7곳 (v0.2.0: 병합 2곳 추가). 비우면 각각 원본 음성 폴더 아래 기본 폴더
+  const DIRS = { full: "", wav: "", txt: "", autoWav: "", autoTxt: "", mergeWav: "", mergeTxt: "" };
+  const DEF = { full: "full-stt", wav: "manual-part-wav", txt: "manual-part-stt", autoWav: "auto-part-wav", autoTxt: "auto-part-stt", mergeWav: "merge-wav", mergeTxt: "merge-stt" };
+  const LABEL = { full: "원본 음성인식 Text", wav: "사용자 분할 음성 Wav", txt: "사용자 분할 음성인식 Text", autoWav: "자동 분할 음성 Wav", autoTxt: "자동 분할 음성인식 Text", mergeWav: "병합 음성 Wav", mergeTxt: "병합 음성인식 Text" };
+  const dirOf = k => DIRS[k] || `${SRC_DIR}\\${DEF[k]}`;
+  const wavDir = () => dirOf("wav"), txtDir = () => dirOf("txt"), fullDir = () => dirOf("full");
+  const mergeWavDir = () => dirOf("mergeWav"), mergeTxtDir = () => dirOf("mergeTxt");
+  const lastName = p => p.replace(/\\+$/, "").split("\\").pop();
   function showDirs() {
-    $("wavDirInfo") && ($("wavDirInfo").textContent = `분할 Wav: ${wavDir()}${DIRS.wav ? "" : " (기본값)"}`);
-    $("stProg").textContent = `진행: 생성 완료 ${FILES.filter(x => x.pairs.length).length + 337}개 / 전체 ${TOTAL.toLocaleString()}개 · 원본 음성인식 Text → ${fullDir()} · 분할 Wav → ${wavDir()} · 분할 음성인식 Text → ${txtDir()}`;
+    $("wavDirInfo") && ($("wavDirInfo").textContent = `사용자 분할 음성 Wav: ${wavDir()}${DIRS.wav ? "" : " (기본값)"}`);
+    // 상태줄 2행: 7곳을 정해진 순서로 마지막 폴더 이름만 줄여 보이고, 넘치면 끝을 "…"로 줄인다. 전체 경로는 풍선 도움말 (FR-19, NFR-07)
+    const keys = Object.keys(DEF);
+    const short = keys.map(k => lastName(dirOf(k)) + (DIRS[k] ? "*" : "")).join(" · ");
+    $("stProg").innerHTML = `<span class="ell">진행: 생성 완료 ${FILES.filter(x => x.pairs.length).length + 337}개 / 전체 ${TOTAL.toLocaleString()}개 · 저장: ${short}</span>`;
+    $("stProg").title = "저장 폴더 (* 직접 지정)\n" + keys.map(k => `${LABEL[k]} → ${dirOf(k)}${DIRS[k] ? "" : " (기본값)"}`).join("\n");
     $("fullDirInfo").textContent = `원본 음성인식 Text: ${fullDir()}${DIRS.full ? "" : " (기본값)"}`;
   }
   // 저장 폴더 창: 원본 음성 폴더 필수 검사, 빈 칸에 기본 위치 안내
@@ -543,11 +862,23 @@
   }
   function dirHints() {
     const s = $("dirSrc").value.trim().replace(/\\+$/, "") || "원본 음성 폴더";
-    $("dirFull").placeholder = `비우면: ${s}\\full-stt`;
-    $("dirWav").placeholder = `비우면: ${s}\\part-wav`;
-    $("dirTxt").placeholder = `비우면: ${s}\\part-stt`;
+    Object.keys(DEF).forEach(k => { $(DIR_ID[k]).placeholder = `비우면: ${s}\\${DEF[k]}`; });
   }
-  document.addEventListener("input", e => { if (e.target.id === "dirSrc") { srcCheck(false); dirHints(); } });
+  const DIR_ID = { full: "dirFull", wav: "dirWav", txt: "dirTxt", autoWav: "dirAutoWav", autoTxt: "dirAutoTxt", mergeWav: "dirMergeWav", mergeTxt: "dirMergeTxt" };
+  // 폴더 겹침 검사: 사용자 분할 ↔ 자동 분할, 병합 ↔ 사용자·자동 분할 (FR-02)
+  function overlapCheck() {
+    const s = $("dirSrc").value.trim().replace(/\\+$/, ""), eff = k => ($(DIR_ID[k]).value.trim() || `${s}\\${DEF[k]}`).replace(/\\+$/, "").toLowerCase();
+    Object.values(DIR_ID).forEach(id => $(id).classList.remove("err"));
+    const rules = [[["wav", "txt"], ["autoWav", "autoTxt"]], [["mergeWav", "mergeTxt"], ["wav", "txt", "autoWav", "autoTxt"]]];
+    const bad = new Set();
+    rules.forEach(([A, B]) => A.forEach(a => B.forEach(b => { if (eff(a) === eff(b)) { bad.add(a); bad.add(b); } })));
+    bad.forEach(k => $(DIR_ID[k]).classList.add("err"));
+    const mh = bad.has("mergeWav") || bad.has("mergeTxt");
+    $("dirMergeTxtHint").classList.toggle("err", mh);
+    $("dirMergeTxtHint").innerHTML = mh ? "병합 폴더는 사용자 분할·자동 분할 폴더와 같은 폴더로 지정할 수 없습니다. 빨간 칸을 고치세요." : "대화록 <b>키.merge.stt.txt</b> · 단어·화자·시각·보정 기록 <b>키.merge.stt.json</b>";
+    return bad.size === 0;
+  }
+  document.addEventListener("input", e => { if (e.target.id === "dirSrc") { srcCheck(false); dirHints(); } if (e.target.id === "dirSrc" || Object.values(DIR_ID).includes(e.target.id)) overlapCheck(); });
 
   function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1800); $("stMsg").textContent = msg; }
 
@@ -557,8 +888,8 @@
   function drawWave(cv, sig, v0, v1, opt) {
     const { w, h, d } = fit(cv), g = cv.getContext("2d");
     const gutter = opt.labels ? 40 * d : 0, W = w - gutter;
-    g.fillStyle = getCss("--wave-bg"); g.fillRect(0, 0, w, h);
-    const mid = h / 2, vz = opt.vzoom || 1;
+    if (!opt.noClear) { g.fillStyle = getCss("--wave-bg"); g.fillRect(0, 0, w, h); }
+    const mid = h / 2, vz = opt.vzoom || 1, sh = opt.shift || 0; // shift: 신호를 시간축에서 미는 양(초, 상담사 보정)
     if (opt.grid) {
       g.lineWidth = 1; g.font = `${12 * d}px ${getCss("--mono")}`;
       for (let i = -9; i <= 9; i++) {
@@ -579,10 +910,10 @@
     }
     // 포락선
     const src = opt.before ? opt.before : sig;
-    g.strokeStyle = getCss("--wave"); g.lineWidth = 1;
+    g.strokeStyle = opt.color || getCss("--wave"); g.lineWidth = 1; g.globalAlpha = opt.alpha || 1;
     g.beginPath();
     for (let x = 0; x < W; x++) {
-      const t0 = v0 + (x / W) * (v1 - v0), t1 = v0 + ((x + 1) / W) * (v1 - v0);
+      const t0 = v0 + (x / W) * (v1 - v0) - sh, t1 = v0 + ((x + 1) / W) * (v1 - v0) - sh;
       let a = Math.floor(t0 * RATE), b = Math.max(a + 1, Math.ceil(t1 * RATE));
       if (a >= src.n || b <= 0) continue;
       a = Math.max(0, a); b = Math.min(src.n, b);
@@ -591,7 +922,7 @@
       const sc = (h / 2) * 0.96 * vz * (opt.gain || 1);
       g.moveTo(gutter + x + 0.5, mid - Math.min(1, hi) * sc); g.lineTo(gutter + x + 0.5, mid - Math.max(-1, lo) * sc + 1);
     }
-    g.stroke();
+    g.stroke(); g.globalAlpha = 1;
     if (opt.sel) {
       g.strokeStyle = getCss("--mark"); g.lineWidth = 2 * d;
       // 색만으로 구분하지 않도록 경계에 "시작"/"끝" 글자 탭을 붙인다 (KRDS 색각이상자 고려)
@@ -661,6 +992,9 @@
     $("srcText").value = ""; setBadge("srcState", "미실행", ""); $("srcInfo").textContent = ""; $("srcProg").style.width = "0";
     $("outText").value = ""; $("outText").disabled = true; setBadge("outState", "-", ""); $("outFile").textContent = "-"; $("outSub").textContent = f.pairs.length ? `기존 학습용 파일 ${f.pairs.length}개 (목록에서 선택)` : "아직 생성된 파일이 없습니다";
     if (f.pairs.length) restoreExisting(f);
+    // v0.2.0: 대화 병합에서 먼저 인식한 채널 결과(full-stt\키_rx.stt.txt 등)는 ②에 그대로 보인다 (FR-09, FR-36)
+    const pp = f.pairKey && PAIRS.find(x => x.key === f.pairKey);
+    if (pp && pp.stt[f.side]) { $("srcText").value = chText(pp, f.side); S.srcDone = true; setBadge("srcState", "인식 완료", "ok"); $("srcInfo").textContent = pp.sttBy[f.side] === "merge" ? "대화 병합에서 인식한 결과" : ""; }
     $("curName").textContent = f.name; $("curIdx").textContent = `(${cur + 1} / ${TOTAL.toLocaleString()})`;
     $("titlePath").textContent = `${SRC_DIR}\\${f.name}`;
     $("srcSub").textContent = f.name;
@@ -846,7 +1180,10 @@
       const done = f.pairs.length > 0;
       if (q && !f.name.includes(q)) return; if (st === "todo" && done) return; if (st === "done" && !done) return;
       const li = document.createElement("li"); if (i === cur) li.className = "cur";
-      li.innerHTML = `<span class="st" style="color:${done ? "var(--ok)" : "var(--gray-40)"}">${done ? "✔" : "○"}</span><span class="nm">${f.name}</span><span class="dur">${done ? f.pairs.length + "쌍 · " : ""}${f.dur.toFixed(1)}초</span>`;
+      const mk = mergeMark(f);
+      li.innerHTML = `<span class="st" style="color:${done ? "var(--ok)" : "var(--gray-40)"}">${done ? "✔" : "○"}</span><span class="nm">${f.name}</span>` +
+        (mk ? `<span class="mgmark ${mk}" title="대화 병합 ${mk === "done" ? "완료" : "미처리"} (짝: ${f.pairKey})">병합 ${mk === "done" ? "✔" : "○"}</span>` : "") +
+        `<span class="dur">${done ? f.pairs.length + "쌍 · " : ""}${f.dur.toFixed(1)}초</span>`;
       li.onclick = () => { loadFile(i); };
       ul.appendChild(li);
     });
@@ -858,20 +1195,27 @@
   // ---------- 명령 ----------
   const ACT = {
     openDir: () => toast("폴더 선택 창 → D:\\녹취\\20241119 (wav 3,452개)"),
-    outDir: () => { $("dirSrc").value = SRC_DIR; $("dirWav").value = DIRS.wav; $("dirTxt").value = DIRS.txt; $("dirFull").value = DIRS.full; srcCheck(false); dirHints(); $("dirModal").classList.add("open"); },
+    outDir: () => { $("dirSrc").value = SRC_DIR; Object.keys(DIR_ID).forEach(k => $(DIR_ID[k]).value = DIRS[k]); srcCheck(false); dirHints(); overlapCheck(); $("dirModal").classList.add("open"); },
     pickSrc: () => { $("dirSrc").value = "D:\\녹취\\20241120"; srcCheck(false); dirHints(); },
-    pickWav: () => { $("dirWav").value = "E:\\학습데이터\\wav"; },
-    pickTxt: () => { $("dirTxt").value = "E:\\학습데이터\\part-txt"; },
+    pickWav: () => { $("dirWav").value = "E:\\학습데이터\\wav"; overlapCheck(); },
+    pickTxt: () => { $("dirTxt").value = "E:\\학습데이터\\part-txt"; overlapCheck(); },
     pickFull: () => { $("dirFull").value = "E:\\학습데이터\\full-txt"; },
+    pickAutoWav: () => { $("dirAutoWav").value = "E:\\학습데이터\\auto-wav"; overlapCheck(); },
+    pickAutoTxt: () => { $("dirAutoTxt").value = "E:\\학습데이터\\auto-txt"; overlapCheck(); },
+    pickMergeWav: () => { $("dirMergeWav").value = "E:\\학습데이터\\wav"; overlapCheck(); }, // 시안: 겹침 오류를 보이도록 사용자 분할 Wav와 같은 경로
+    pickMergeTxt: () => { $("dirMergeTxt").value = "E:\\대화병합\\merge-stt"; overlapCheck(); },
     closeDir: () => $("dirModal").classList.remove("open"),
     applyDir: () => {
       if (!srcCheck(true)) return; // 원본 음성 폴더는 필수
+      if (!overlapCheck()) { toast("겹친 저장 폴더가 있어 적용하지 않았습니다"); return; }
       SRC_DIR = $("dirSrc").value.trim().replace(/\\+$/, ""); $("drawerDir").textContent = SRC_DIR;
-      DIRS.wav = $("dirWav").value.trim(); DIRS.txt = $("dirTxt").value.trim(); DIRS.full = $("dirFull").value.trim();
+      Object.keys(DIR_ID).forEach(k => DIRS[k] = $(DIR_ID[k]).value.trim());
       $("dirModal").classList.remove("open"); showDirs(); selectPair(S.curPair);
       $("titlePath").textContent = `${SRC_DIR}\\${FILES[cur].name}`;
-      toast(`저장 폴더 적용${DIRS.wav && DIRS.txt && DIRS.full ? "" : " (빈 항목은 원본 음성 폴더 아래 자동 생성)"}`);
+      toast(`저장 폴더 적용${Object.values(DIRS).every(Boolean) ? "" : " (빈 항목은 원본 음성 폴더 아래 자동 생성)"}`);
     },
+    openAuto: () => toast("자동분할생성 창 (기존 기능 · 이 시안에서는 생략)"),
+    openMerge: () => mOpen(),
     drawer: () => $("drawer").classList.toggle("open"),
     prev: () => loadFile(cur - 1), next: () => loadFile(cur + 1),
     info: () => toast($("stFmt").textContent),
@@ -902,16 +1246,19 @@
   document.addEventListener("click", e => {
     const m = e.target.closest(".menubar > div");
     document.querySelectorAll(".menubar > div").forEach(x => { if (x !== m) x.classList.remove("open"); });
-    if (m && e.target.closest(".menubar > div > span")) { m.classList.toggle("open"); return; }
+    if (m && e.target.closest(".menubar > div > span") && !e.target.closest("[data-act]")) { m.classList.toggle("open"); return; }
     const a = e.target.closest("[data-act]"); if (!a) return;
     e.preventDefault(); if (m) m.classList.remove("open");
     const f = ACT[a.dataset.act]; if (f) f();
   });
 
   document.addEventListener("keydown", e => {
+    if (keyRoute(e)) return; // 확인 창·대화 병합 창이 열려 있으면 그 창이 키를 받는다 (모달)
     const inText = e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT";
     const k = e.key, C = e.ctrlKey, Sh = e.shiftKey;
     const run = (n) => { e.preventDefault(); ACT[n](); };
+    if (k === "F6") return run("openAuto");
+    if (k === "F7") return run("openMerge");
     if (C && k === "s") { e.preventDefault(); save(inText && e.target.id === "srcText" ? "srcText" : (inText ? "outText" : lastFocus)); return; }
     if (C && k === "Enter") return run("create");
     if (k === "F5") return run(Sh ? "recogSel" : "recog");
@@ -931,10 +1278,589 @@
     if (k === "Delete") return run("delPair");
   });
 
-  window.addEventListener("resize", render);
+  // =====================================================================
+  // 대화 병합 창 (v0.2.0) — FR-31 ~ FR-46. 병합·인식은 시간만 흉내 낸다
+  // =====================================================================
+  const AG = ["네 고객님 무엇을 도와드릴까요", "본인 확인을 위해 생년월일 여섯 자리 말씀해 주시겠어요", "감사합니다 잠시만 기다려 주세요",
+    "확인해 보니 지난달 부가 서비스 요금이 추가되었습니다", "원하시면 바로 해지해 드리겠습니다", "해지 처리 되었습니다 더 궁금하신 점 있으실까요", "감사합니다 좋은 하루 보내세요"];
+  const CU = ["요금 문의 좀 하려고요", "지난달 요금이 평소보다 많이 나와서요", "팔칠 공삼 일오입니다", "네",
+    "그런 걸 가입한 적이 없는데요", "네 해지해 주세요", "아니요 없습니다 수고하세요"];
+
+  function paint(sig, t, len, amp, r) {
+    const a = Math.round(t * RATE), b = Math.min(sig.n, Math.round((t + len) * RATE));
+    for (let k = a; k < b; k++) {
+      const p = (k - a) / (b - a), env = Math.sin(Math.PI * p) ** 0.6 * amp, v = 0.35 + 0.65 * Math.abs(Math.sin(k * 0.09 + r() * 0.8));
+      sig.mx[k] = env * v * (0.6 + r() * 0.4); sig.mn[k] = -env * v * (0.6 + r() * 0.4);
+    }
+  }
+  // 고객(rx)과 상담사(tx)가 번갈아 말하는 가상 대화. 각 채널은 자기 화자 소리만 있다(P1 측정: 혼선 없음)
+  function makeDialog(dur, seed, rxGain) {
+    const r = rng(seed), n = Math.round(dur * RATE);
+    const mk = () => ({ mx: new Float32Array(n), mn: new Float32Array(n), n, dur, words: [] });
+    const rx = mk(), tx = mk();
+    let t = 0.42, who = "a", ai = 0, ci = 0;
+    while (t < dur - 1.5) {
+      const isA = who === "a", sig = isA ? tx : rx, ws = (isA ? AG[ai++ % AG.length] : CU[ci++ % CU.length]).split(" ");
+      const amp = isA ? 0.42 : 0.34 * rxGain;
+      for (let i = 0; i < ws.length; i++) {
+        const len = 0.2 + ws[i].length * 0.07 + r() * 0.1;
+        if (t + len > dur - 0.1) break;
+        paint(sig, t, len, amp * (0.6 + r() * 0.5), r);
+        sig.words.push({ t0: t, t1: t + len, w: ws[i] });
+        t += len + (i === 2 && ws.length > 4 && r() < 0.5 ? 0.85 + r() * 0.4 : 0.05 + r() * 0.1); // 가끔 0.8초 넘게 쉼 → 같은 화자라도 발화를 나눈다
+      }
+      t += 0.3 + r() * 1.0;
+      who = isA ? "c" : (r() < 0.25 ? "c" : "a");
+    }
+    [rx, tx].forEach(s => { for (let k = 0; k < n; k++) { const nz = 0.0015 + r() * 0.003; if (s.mx[k] < nz) s.mx[k] = nz; if (s.mn[k] > -nz) s.mn[k] = -nz; } });
+    return { rx, tx };
+  }
+
+  const PAIRS = [
+    { key: "20241119164515_1028", dur: 329.5, has: { rx: true, tx: true }, seed: 11 },
+    { key: "20241119164649_1005", dur: 70.5, has: { rx: true, tx: true }, seed: 23, rxGain: 0.15 }, // 고객 음량이 매우 작음 (OI-05)
+    { key: "20241119170140_1033", dur: 95.24, has: { rx: false, tx: true }, seed: 31 },           // tx만 있음 → 짝 없음
+    { key: "20241119171830_1040", dur: 142.8, has: { rx: true, tx: true }, seed: 41 },
+    { key: "20241119172215_1047", dur: 58.3, has: { rx: true, tx: true }, seed: 47 },
+    { key: "20241119173002_1052", dur: 211.6, has: { rx: true, tx: true }, seed: 52 },
+  ];
+  const INIT = {
+    "20241119164515_1028": { done: true, off: 0, stt: { rx: true, tx: true }, sttBy: { rx: "merge", tx: "merge" } },
+    "20241119164649_1005": { done: false, off: null, stt: { rx: true, tx: false }, sttBy: { rx: "main", tx: "" } }, // 메인 창에서 rx만 인식해 둠
+    "20241119170140_1033": { done: false, off: null, stt: { rx: false, tx: false }, sttBy: {} },
+    "20241119171830_1040": { done: false, off: null, stt: { rx: false, tx: false }, sttBy: {} },
+    "20241119172215_1047": { done: false, off: null, stt: { rx: true, tx: false }, sttBy: { rx: "main" }, noJson: "rx" }, // .stt.txt만 있고 단어 시간 없음
+    "20241119173002_1052": { done: true, off: -120, stt: { rx: true, tx: true }, sttBy: { rx: "merge", tx: "merge" } },
+  };
+  function resetPairs() { PAIRS.forEach(p => Object.assign(p, { noJson: null, wavDone: false, dlg: null, edited: false }, JSON.parse(JSON.stringify(INIT[p.key])))); }
+  resetPairs();
+
+  const M = { open: false, idx: 0, view: [0, 1], vz: 1, playhead: 0, playing: null, target: "both", dirty: false, busy: null, tab: "dlg", map: null, curLine: -1, batch: null, job: null };
+  let ASK = null;
+  const curP = () => PAIRS[M.idx];
+  const pairOk = p => p.has.rx && p.has.tx;
+  const pState = p => !pairOk(p) ? "nopair" : (p.done ? "done" : "todo");
+  const sigOf = p => p.sig || (p.sig = makeDialog(p.dur, p.seed, p.rxGain || 1));
+  const chText = (p, sd) => sigOf(p)[sd].words.map(w => w.w).join(" ");
+  const offIn = () => { const v = $("mgOff").value.trim(); return /^[-+]?\d+$/.test(v) && Math.abs(+v) <= 5000 ? +v : null; };
+  const offNow = () => offIn() ?? 0;
+  const mDur = p => Math.max(p.has.rx ? p.dur : 0, p.has.tx ? p.dur + (pairOk(p) ? offNow() / 1000 : 0) : 0, 0.1);
+  const mm = t => { const cs = Math.floor(t * 100 + 1e-6), m = Math.floor(cs / 6000), s = Math.floor(cs / 100) % 60, c = cs % 100; return `[${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(c).padStart(2, "0")}]`; };
+  const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  const mMsg = t => { $("mgMsg").textContent = t; };
+  const mStepTxt = t => { $("mgStep").textContent = t; };
+  function mergeMark(f) { const p = f.pairKey && PAIRS.find(x => x.key === f.pairKey); return p && pairOk(p) ? (p.done ? "done" : "todo") : null; }
+
+  // 대화록: 단어를 병합 시각 순으로 합치고(같은 시각이면 고객 먼저) 화자가 바뀌거나 0.8초 이상 쉬면 새 발화 (FR-38)
+  function buildUtt(p, offMs) {
+    const o = (offMs || 0) / 1000, s = sigOf(p), W = [];
+    s.rx.words.forEach(w => W.push({ s: "c", t0: w.t0, t1: w.t1, w: w.w }));
+    s.tx.words.forEach(w => { if (w.t0 + o >= 0) W.push({ s: "a", t0: w.t0 + o, t1: w.t1 + o, w: w.w }); });
+    W.sort((a, b) => a.t0 - b.t0 || (a.s === "c" ? -1 : 1));
+    const U = []; let u = null;
+    W.forEach(w => { if (!u || u.s !== w.s || w.t0 - u.t1 >= 0.8) { u = { s: w.s, t0: w.t0, t1: w.t1, ws: [w.w] }; U.push(u); } else { u.ws.push(w.w); u.t1 = w.t1; } });
+    return U;
+  }
+  const uttText = U => U.map(u => `${mm(u.t0)} ${u.s === "c" ? "고객" : "상담사"}: ${u.ws.join(" ")}`).join("\n");
+  const dlgOf = p => p.dlg ?? (p.dlg = uttText(buildUtt(p, p.off)));
+
+  // ---------- 공용 확인 창 (기본 단추에 초점, Esc = 취소 쪽) ----------
+  function ask(title, html, buttons, collect) {
+    if (ASK) ASK.cancel();
+    return new Promise(res => {
+      $("askTitle").textContent = title; $("askBody").innerHTML = html;
+      const f = $("askFoot"); f.innerHTML = ""; let defBtn = null;
+      const close = v => { $("askModal").classList.remove("open"); ASK = null; res(v); };
+      buttons.forEach(b => {
+        const e = document.createElement("button"); e.className = "small" + (b.cls ? " " + b.cls : ""); e.textContent = b.t;
+        if (b.def) { e.title = "기본 단추 (Enter)"; defBtn = e; }
+        e.onclick = () => close(b.v === "go" && collect ? collect() : b.v); f.appendChild(e);
+      });
+      const escB = buttons.find(b => b.esc);
+      ASK = { cancel: () => close(escB ? escB.v : false) };
+      $("askModal").classList.add("open"); (defBtn || f.lastChild).focus();
+    });
+  }
+
+  // ---------- 열기 · 닫기 ----------
+  async function mOpen() {
+    if (M.open) return;
+    if (S.srcDirty) { // FR-46: 메인 ②가 수정 중이면 먼저 묻는다
+      const v = await ask("대화 병합 창 열기", "<p>② 원본 음성인식 결과를 고치고 저장하지 않았습니다.</p><p>대화 병합은 같은 채널 결과 파일을 쓰므로 먼저 정해 주세요.</p>",
+        [{ t: "취소", v: "cancel", esc: true }, { t: "저장 안 함", v: "discard" }, { t: "저장", v: "save", cls: "blue", def: true }]);
+      if (v === "cancel") return;
+      if (v === "save") save("srcText"); else { S.srcDirty = false; setBadge("srcState", S.srcDone ? "인식 완료" : "미실행", S.srcDone ? "ok" : ""); }
+    }
+    stopPlay(); stopRecog();
+    M.open = true; $("mgModal").classList.add("open"); $("mgDir").textContent = SRC_DIR;
+    const f = FILES[cur], i = f.pairKey ? PAIRS.findIndex(p => p.key === f.pairKey) : -1;
+    await mSelect(i >= 0 ? i : M.idx, true);
+    mMsg("대화 병합 창이 열려 있는 동안 메인 창은 쓸 수 없습니다");
+  }
+  async function mDirtyGuard() {
+    if (!M.dirty) return true;
+    const v = await ask("대화록 저장", `<p><b>${curP().key}.merge.stt.txt</b> 대화록을 고치고 저장하지 않았습니다. 저장할까요?</p>`,
+      [{ t: "취소", v: "cancel", esc: true }, { t: "저장 안 함", v: "discard" }, { t: "저장", v: "save", cls: "blue", def: true }]);
+    if (v === "cancel") return false;
+    if (v === "save") mSave(); else M.dirty = false;
+    return true;
+  }
+  async function mClose() {
+    if (M.busy) {
+      const v = await ask("처리 중입니다", `<p>${M.busy === "batch" ? "전체 쌍 일괄 처리" : "대화 병합"} 중입니다. 중지하고 창을 닫을까요?</p><p style="font-size:13px;color:var(--muted)">진행 중이던 쌍은 대화록을 저장하지 않아 ○ 미처리로 남고, 이미 끝난 쌍의 파일은 그대로 둡니다.</p>`,
+        [{ t: "중지하고 닫기", v: true, cls: "danger" }, { t: "계속 처리", v: false, cls: "blue", def: true, esc: true }]);
+      if (!v) return;
+      mAbort(true);
+    }
+    if (!(await mDirtyGuard())) return;
+    mPlayStop(true); M.open = false; $("mgModal").classList.remove("open");
+    // FR-46: 닫으면 파일 목록의 처리·병합 표시와 현재 파일의 ②를 파일에서 다시 읽는다
+    renderList();
+    const f = FILES[cur], pp = f.pairKey && PAIRS.find(x => x.key === f.pairKey);
+    if (pp && pp.stt[f.side]) { $("srcText").value = chText(pp, f.side); S.srcDone = true; setBadge("srcState", "인식 완료", "ok"); }
+    toast("대화 병합 창을 닫았습니다 · 파일 목록의 병합 표시와 ②를 다시 읽었습니다");
+  }
+
+  // ---------- 쌍 목록 ----------
+  async function mSelect(i, force) {
+    if (M.busy) { mMsg(M.busy === "batch" ? "일괄 처리 중에는 쌍을 바꿀 수 없습니다" : "처리 중에는 쌍을 바꿀 수 없습니다. [인식 중지] 후 바꾸세요"); return; }
+    if (!force && i === M.idx) return;
+    if (!force && !(await mDirtyGuard())) return;
+    mPlayStop(true);
+    M.idx = (i + PAIRS.length) % PAIRS.length; const p = curP();
+    M.dirty = false; M.playhead = 0; M.vz = 1; M.curLine = -1;
+    $("mgOff").value = p.done ? p.off : 0; // 기록이 없으면 0
+    M.view = [0, mDur(p)];
+    mRefresh();
+  }
+  function mVisible() {
+    const q = $("mgQ").value.trim(), f = $("mgFlt").value;
+    return PAIRS.map((p, i) => i).filter(i => (!q || PAIRS[i].key.includes(q)) && (f === "all" || pState(PAIRS[i]) === f));
+  }
+  function mStep(d) { const v = mVisible(); if (!v.length) return; const k = v.indexOf(M.idx); mSelect(v[k < 0 ? 0 : (k + d + v.length) % v.length]); }
+  function mList() {
+    const ul = $("mgList"); ul.innerHTML = "";
+    mVisible().forEach(i => {
+      const p = PAIRS[i], st = pState(p), run = (M.batch && M.batch.curKey === p.key) || (M.busy === "single" && i === M.idx);
+      const sym = run ? ["run", "●", "처리 중"] : { done: ["ok", "✔", "병합 완료"], todo: ["todo", "○", "미처리"], nopair: ["warn", "⚠", `짝 없음 · ${p.has.rx ? "_tx" : "_rx"}.wav 없음`] }[st];
+      const li = document.createElement("li"); if (i === M.idx) li.classList.add("cur"); if (M.busy) li.classList.add("busy-lock");
+      li.innerHTML = `<span class="st ${sym[0]}">${sym[1]}</span><span class="nm">${p.key}</span><span class="dur">${p.dur.toFixed(1)}초</span><span class="sx">${sym[2]}${p.done && !run ? ` · 보정 ${p.off}ms` : ""}</span>`;
+      li.title = `${p.key}_rx.wav ${p.has.rx ? "있음" : "없음"} · ${p.key}_tx.wav ${p.has.tx ? "있음" : "없음"}`;
+      li.onclick = () => mSelect(i);
+      ul.appendChild(li);
+    });
+    if (!ul.children.length) ul.innerHTML = '<li style="display:block;cursor:default;color:var(--muted)">조건에 맞는 쌍이 없습니다</li>';
+    const c = s => PAIRS.filter(p => pState(p) === s).length;
+    $("mgSum").textContent = `전체 ${PAIRS.length}쌍 · ✔ 완료 ${c("done")} · ○ 미처리 ${c("todo")} · ⚠ 짝 없음 ${c("nopair")}`;
+    $("mgKey").textContent = `${curP().key}  (${M.idx + 1} / ${PAIRS.length}쌍)`;
+  }
+  $("mgQ").addEventListener("input", mList); $("mgFlt").addEventListener("change", mList);
+
+  // ---------- 도구 모음 상태 ----------
+  function mTools() {
+    const p = curP(), ok = pairOk(p), busy = !!M.busy, oi = offIn(), single = M.busy === "single";
+    $("mgRun").disabled = single ? false : (!ok || busy || oi === null);
+    $("mgRun").innerHTML = single ? "■ 인식 중지" : '▶ 대화병합 실행 <span class="mg-k">F5</span>';
+    $("mgRun").title = single ? "인식을 멈춥니다. 이 쌍의 대화록은 저장하지 않습니다" : !ok ? `짝 없음: ${p.key}${p.has.rx ? "_tx" : "_rx"}.wav가 없어 병합할 수 없습니다` : "고른 쌍을 병합하고 두 채널을 인식해 대화록을 만듭니다 (F5)";
+    $("mgReRec").disabled = !ok || !p.done || busy;
+    $("mgReRec").title = p.done ? "두 채널을 새로 인식해 채널 결과와 대화록을 덮어씁니다 (Ctrl+F5)" : "병합 완료한 쌍에서만 씁니다. 먼저 [대화병합 실행]을 하세요";
+    $("mgBatch").disabled = busy || !PAIRS.some(pairOk);
+    $("mgOff").disabled = !ok || busy;
+    $("mgOff").classList.toggle("err", oi === null);
+    $("mgOffErr").style.display = oi === null ? "" : "none";
+    $("mgOffRng").style.display = oi === null ? "none" : "";
+    const chg = ok && p.done && oi !== null && oi !== p.off;
+    $("mgOffChg").style.display = chg ? "" : "none";
+    $("mgOffChg").title = chg ? `기록값 ${p.off}ms → 현재 ${oi}ms. [대화병합 실행]으로 다시 병합해야 파일에 반영됩니다` : "";
+    $("mgSave").disabled = !M.dirty || busy;
+    $("mgDlg").contentEditable = busy ? "false" : "true";
+    $("mgDlg").title = busy ? "처리 중에는 대화록을 고칠 수 없습니다" : "";
+    $("mgBatchBar").classList.toggle("on", M.busy === "batch");
+    $("mgPace").disabled = busy;
+    $("mgPrevB").disabled = $("mgNextB").disabled = busy; // 처리 중에는 쌍 선택 변경 금지 (FR-44)
+  }
+  function mOffChanged() {
+    const p = curP(); M.view = [Math.min(M.view[0], mDur(p) - 0.05), Math.min(M.view[1], mDur(p))];
+    if (M.view[1] - M.view[0] < 0.05) M.view = [0, mDur(p)];
+    mTools(); mRender();
+    const oi = offIn();
+    mMsg(oi === null ? "보정은 −5000 ~ +5000 사이 정수(ms)만 입력합니다" : `상담사 파형을 ${oi > 0 ? "+" : ""}${oi}ms 옮겨 보여 줍니다${p.done && oi !== p.off ? " · [대화병합 실행]으로 다시 병합해야 파일에 반영됩니다" : ""}`);
+  }
+  $("mgOff").addEventListener("input", mOffChanged);
+
+  // ---------- ③ 결과 탭 ----------
+  function mTab(t) { M.tab = t; document.querySelectorAll("#mgTabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t)); mResult(); }
+  document.querySelectorAll("#mgTabs button").forEach(b => b.onclick = () => mTab(b.dataset.tab));
+  function mBadge() {
+    const p = curP(), st = pState(p);
+    if (M.dirty) setBadge("mgState", "수정됨 (저장 안 됨)", "edit");
+    else if (st === "done") setBadge("mgState", `병합 완료 · 보정 ${p.off}ms${p.edited ? " · 고쳐 저장함" : ""}`, "ok");
+    else if (st === "nopair") setBadge("mgState", "짝 없음", "nopair");
+    else setBadge("mgState", "결과 없음", "none");
+  }
+  function mDlgFill(text) {
+    const box = $("mgDlg"); box.innerHTML = "";
+    text.split("\n").forEach(line => {
+      const d = document.createElement("div"); d.className = "ln";
+      const m = line.match(/^(\[\d+:\d{2}\.\d{2}\])\s(고객|상담사):\s?(.*)$/);
+      if (m) { const c = m[2] === "고객" ? "c" : "a"; d.classList.add(c); d.innerHTML = `<span class="tm">${m[1]}</span> <span class="sp ${c}">${m[2]}</span>: ${esc(m[3])}`; }
+      else d.innerHTML = line ? esc(line) : "<br>";
+      box.appendChild(d);
+    });
+  }
+  function mResult() {
+    const p = curP(), st = pState(p), isDlg = M.tab === "dlg";
+    mBadge();
+    $("mgTabDlg").style.display = isDlg ? "" : "none"; $("mgTabRo").style.display = isDlg ? "none" : "";
+    if (isDlg) {
+      const has = st === "done";
+      $("mgDlg").style.display = has ? "" : "none"; $("mgDlgEmpty").style.display = has ? "none" : "grid";
+      if (!has) $("mgDlgEmpty").innerHTML = st === "nopair"
+        ? `<div><b class="big">⚠ 짝 없음</b><br>${p.key}${p.has.rx ? "_tx" : "_rx"}.wav가 원본 음성 폴더에 없습니다.<br>[대화병합 실행]을 끄고, 일괄 처리에서는 건너뜁니다.</div>`
+        : `<div><b class="big">○ 결과 없음 · [대화병합 실행] 필요</b><br>실행하면 두 채널을 병합하고 인식해 대화록을 만듭니다.<br><span style="font-size:13px">채널 인식 결과가 이미 있으면 다시 인식하지 않습니다 — 고객 ${p.stt.rx ? "✓ 있음" : "○ 없음"}${p.noJson === "rx" ? "(단어 시간 없음)" : ""} · 상담사 ${p.stt.tx ? "✓ 있음" : "○ 없음"}</span></div>`;
+      else if (!M.dirty) mDlgFill(dlgOf(p));
+      $("mgPath").innerHTML = `${mergeTxtDir()}\\<b>${p.key}.merge.stt.txt</b> · UTF-8 · 발화마다 한 줄`;
+      $("mgHint").textContent = has ? "줄을 누르면 그 시각으로 이동 · 고치면 [저장] 활성화" : "";
+    } else {
+      const sd = M.tab, who = sd === "rx" ? "고객" : "상담사";
+      $("mgRoInfo").innerHTML = `ⓘ 읽기 전용 · ${who} 채널 인식 결과(메인 창과 같은 파일)입니다. 수정은 메인 창에서 <b>${p.key}_${sd}.wav</b>를 열어 ② 원본 음성인식 결과에서 합니다.`;
+      $("mgRoText").value = p.has[sd] && p.stt[sd] ? chText(p, sd) : "";
+      $("mgRoText").placeholder = !p.has[sd] ? `${p.key}_${sd}.wav 파일이 없습니다 (짝 없음)` : "아직 인식 결과가 없습니다. [대화병합 실행] 때 인식해 이 파일로 저장합니다.";
+      $("mgPath").innerHTML = `${fullDir()}\\<b>${p.key}_${sd}.stt.txt</b>${p.noJson === sd ? " · ⚠ 단어 시간(.stt.json) 없음" : ""}`;
+      $("mgHint").textContent = "읽기 전용";
+    }
+  }
+  $("mgDlg").addEventListener("input", () => { if (!M.dirty) { M.dirty = true; mBadge(); mTools(); mMsg("대화록을 고쳤습니다 · [저장](Ctrl+S)하면 .merge.stt.txt만 덮어씁니다"); } });
+  const lineTime = el => { const m = el.textContent.match(/^\[(\d+):(\d{2})\.(\d{2})\]/); return m ? +m[1] * 60 + +m[2] + +m[3] / 100 : null; };
+  $("mgDlg").addEventListener("click", e => {
+    const ln = e.target.closest(".ln"); if (!ln) return;
+    const t = lineTime(ln); if (t == null) return; // 시각이 없거나 형식이 틀린 줄은 아무 동작도 하지 않음
+    M.playhead = Math.min(t, mDur(curP())); M.curLine = -1;
+    const len = M.view[1] - M.view[0], a = Math.max(0, t - len * 0.1);
+    if (t < M.view[0] || t > M.view[1]) M.view = [a, a + len]; // 파형 보기를 그 발화로 옮긴다
+    if (M.playing) mPlayFrom(M.playhead); else mSetView(M.view[0], M.view[1]);
+    mMsg(`재생 위치를 ${mm(t)}로 옮겼습니다`);
+  });
+  function mSave() {
+    if (M.busy) return;
+    const p = curP();
+    if (!M.dirty) { mMsg("저장할 변경이 없습니다"); return; }
+    p.dlg = $("mgDlg").innerText.replace(/\n{2,}/g, "\n").trim(); p.edited = true; M.dirty = false;
+    mDlgFill(p.dlg); mTools(); mBadge();
+    mMsg(`${mergeTxtDir()}\\${p.key}.merge.stt.txt 저장 · .merge.stt.json과 채널 결과 파일은 바꾸지 않았습니다`);
+    toast(`${p.key}.merge.stt.txt 저장`);
+  }
+
+  // ---------- 2단 파형 ----------
+  function mRender() {
+    if (!M.open) return;
+    const p = curP(), s = sigOf(p), D = mDur(p), [v0, v1] = M.view, o = pairOk(p) ? offNow() / 1000 : 0, ph = M.playhead;
+    const cC = getCss("--spk-c"), cA = getCss("--spk-a");
+    let map = null;
+    [["rx", "mgCvRx", "mgRxMiss", cC, 0], ["tx", "mgCvTx", "mgTxMiss", cA, o]].forEach(([sd, cv, miss, col, sh]) => {
+      const muteEl = $(sd === "rx" ? "mgRxMute" : "mgTxMute");
+      if (p.has[sd]) {
+        $(cv).style.visibility = ""; $(miss).style.display = "none";
+        const muted = (M.target === "rx" && sd === "tx") || (M.target === "tx" && sd === "rx");
+        map = drawWave($(cv), s[sd], v0, v1, { grid: true, labels: true, playhead: ph, vzoom: M.vz, color: col, alpha: muted ? 0.3 : 1, shift: sh });
+        muteEl.textContent = muted ? " · 소리 끔" : "";
+      } else {
+        $(cv).style.visibility = "hidden"; $(miss).style.display = "grid"; muteEl.textContent = "";
+        $(miss).innerHTML = `<div>⚠ 짝 없음<br><span style="font-weight:400">${p.key}_${sd}.wav 파일이 없습니다</span></div>`;
+      }
+      $(sd === "rx" ? "mgRxF" : "mgTxF").textContent = p.has[sd] ? ` · ${p.key}_${sd}.wav · 8000 Hz · 16 bit · mono${sd === "tx" && sh ? ` · 보정 ${sh > 0 ? "+" : ""}${Math.round(sh * 1000)}ms` : ""}` : " · 파일 없음";
+    });
+    M.map = map;
+    drawRuler($("mgRuler"), v0, v1, map ? map.gutter : 40);
+    // 전체 보기 띠: 두 채널을 한 시간축에 겹쳐 보인다 (참고 화면의 두 스트림 겹쳐 보기)
+    const ov = $("mgOver"); let first = true;
+    ["rx", "tx"].forEach(sd => { if (!p.has[sd]) return; drawWave(ov, s[sd], 0, D, { gain: 1.6, color: sd === "rx" ? cC : cA, alpha: 0.85, shift: sd === "tx" ? o : 0, noClear: !first, playhead: ph }); first = false; });
+    const { w, h } = fit(ov), g = ov.getContext("2d"), d = devicePixelRatio || 1;
+    g.strokeStyle = getCss("--accent"); g.lineWidth = 1.5 * d; const a = v0 / D * w, b = v1 / D * w; g.strokeRect(a + 1, 1, Math.max(3, b - a - 2), h - 2);
+    $("mgView").textContent = `보기 ${f3(v0)} ~ ${f3(v1)}초 / 전체 ${f3(D)}초`;
+    $("mgLcd").textContent = fmtT(ph);
+    mHighlight();
+  }
+  function mSetView(a, b) { const D = mDur(curP()), len = Math.min(D, Math.max(0.05, b - a)); a = Math.max(0, Math.min(D - len, a)); M.view = [a, a + len]; mRender(); }
+  function mZoomAt(t, k) { const [a, b] = M.view; mSetView(t - (t - a) * k, t + (b - t) * k); }
+  ["mgCvRx", "mgCvTx"].forEach(id => {
+    const cv = $(id);
+    cv.addEventListener("mousedown", e => { if (!M.map) return; const r = cv.getBoundingClientRect(); M.playhead = Math.max(0, Math.min(mDur(curP()), M.map.T(e.clientX - r.left))); M.playing ? mPlayFrom(M.playhead) : mRender(); });
+    cv.addEventListener("wheel", e => { e.preventDefault(); if (!M.map) return; const r = cv.getBoundingClientRect(); mZoomAt(M.map.T(e.clientX - r.left), e.deltaY < 0 ? 0.7 : 1 / 0.7); }, { passive: false });
+  });
+  $("mgOver").addEventListener("mousedown", e => { const r = e.target.getBoundingClientRect(), t = (e.clientX - r.left) / r.width * mDur(curP()), half = (M.view[1] - M.view[0]) / 2; mSetView(t - half, t + half); });
+  function mHighlight() {
+    if (M.tab !== "dlg" || !curP().done) return;
+    const lines = [...$("mgDlg").querySelectorAll(".ln")]; let k = -1;
+    if (M.playing || M.playhead > 0) lines.forEach((l, i) => { const t = lineTime(l); if (t != null && t <= M.playhead + 1e-6) k = i; });
+    lines.forEach((l, i) => l.classList.toggle("now", i === k));
+    if (k !== M.curLine) {
+      M.curLine = k;
+      if (k >= 0) { const l = lines[k], box = $("mgDlg"); if (l.offsetTop < box.scrollTop || l.offsetTop + l.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = l.offsetTop - box.clientHeight / 3; }
+    }
+  }
+  function mFitLine() { // Shift+S: 고른(강조된) 발화 맞춤
+    const lines = [...$("mgDlg").querySelectorAll(".ln")], l = lines[M.curLine];
+    if (!l || M.tab !== "dlg") { mMsg("대화록에서 발화 줄을 먼저 누르세요"); return; }
+    const t = lineTime(l), nx = lines.slice(M.curLine + 1).map(lineTime).find(x => x != null) ?? t + 5;
+    mSetView(t - 0.3, nx + 0.3);
+  }
+
+  // ---------- 재생 (흉내) ----------
+  const TGT = { both: "양쪽 (L 고객 · R 상담사)", rx: "고객만 (L)", tx: "상담사만 (R)" };
+  function mPlayToggle() { if (M.playing) mPause(); else mPlayFrom(M.playhead >= mDur(curP()) - 0.05 ? 0 : M.playhead); }
+  function mPlayFrom(a) {
+    if (M.playing) cancelAnimationFrame(M.playing.raf);
+    const D = mDur(curP()), t0 = performance.now(); M.playing = { raf: 0 };
+    $("mgPlay").textContent = "❚❚ 일시정지";
+    const tick = () => {
+      if (!M.playing) return;
+      const t = a + (performance.now() - t0) / 1000;
+      if (t >= D) { mPlayStop(); return; }
+      M.playhead = t;
+      if (t > M.view[1] || t < M.view[0]) { const len = M.view[1] - M.view[0]; mSetView(t - len * 0.1, t + len * 0.9); } else mRender();
+      M.playing.raf = requestAnimationFrame(tick);
+    };
+    tick(); mMsg(`재생 중 · ${TGT[M.target]}${pairOk(curP()) && offNow() ? ` · 보정 ${offNow()}ms 반영` : ""}`);
+  }
+  function mPause() { if (!M.playing) return; cancelAnimationFrame(M.playing.raf); M.playing = null; $("mgPlay").textContent = "▶ 재생"; mMsg("일시정지"); mRender(); }
+  function mPlayStop(silent) { if (M.playing) cancelAnimationFrame(M.playing.raf); M.playing = null; $("mgPlay").textContent = "▶ 재생"; M.playhead = 0; if (!silent) { mMsg("정지"); mRender(); } }
+  function mTarget(t) {
+    M.target = t; document.querySelectorAll("#mgTarget button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+    mMsg(M.playing ? `재생 중 · ${TGT[t]} (같은 위치에서 이어 재생)` : `재생 대상: ${TGT[t]}`); mRender();
+  }
+  document.querySelectorAll("#mgTarget button").forEach(b => b.onclick = () => mTarget(b.dataset.t));
+
+  // ---------- 처리 (병합 → 채널 인식 → 대화록) ----------
+  function runJob(steps, hooks) {
+    const job = { stop: false, timer: null }; let i = 0;
+    const next = () => {
+      if (job.stop) return;
+      if (i >= steps.length) { hooks.done(); return; }
+      const st = steps[i], t0 = performance.now(); hooks.step(st, i, 0);
+      job.timer = setInterval(() => {
+        const r = Math.min(1, (performance.now() - t0) / st.ms); hooks.step(st, i, r);
+        if (r < 1) return;
+        clearInterval(job.timer);
+        if (st.fail) { hooks.fail(st); return; }
+        if (st.after) st.after();
+        i++; next();
+      }, 40);
+    };
+    job.abort = () => { job.stop = true; clearInterval(job.timer); };
+    next(); return job;
+  }
+  function pairSteps(p, mode, offMs) {
+    const steps = [], reuse = sd => mode !== "rerec" && p.stt[sd] && p.noJson !== sd;
+    if (mode !== "rerec") steps.push({ lab: "병합 음성 저장", ms: 450, after: () => { p.wavDone = true; } });
+    ["rx", "tx"].forEach(sd => {
+      const nm = sd === "rx" ? "고객(rx)" : "상담사(tx)";
+      if (reuse(sd)) steps.push({ lab: `${nm} 인식 결과 재사용 · 서버 요청 없음`, ms: 250 });
+      else if (mode === "batch" && p.noJson === sd) steps.push({ lab: `${nm} 결과 확인`, ms: 300, fail: `${nm} 결과에 단어 시간 없음 (.stt.json 없음) · 기존 문장 유지` });
+      else steps.push({ lab: `${nm} 인식`, ms: Math.min(2400, 600 + p.dur * 7), rec: true, after: () => { p.stt[sd] = true; p.sttBy[sd] = "merge"; if (p.noJson === sd) p.noJson = null; } });
+    });
+    steps.push({ lab: "대화록 만들기 · 저장", ms: 350, after: () => { p.done = true; p.off = offMs; p.dlg = null; p.edited = false; } });
+    return steps;
+  }
+  async function mRun() {
+    if (M.busy === "single") return mAbort(false);
+    if (M.busy) return;
+    const p = curP();
+    if (!pairOk(p)) { mMsg("짝 없음: 병합할 수 없습니다"); return; }
+    const o = offIn(); if (o === null) { mMsg("보정값을 −5000 ~ +5000 사이 정수로 고치세요"); $("mgOff").focus(); return; }
+    if (p.done || p.wavDone) { // FR-35: 이미 있으면 다시 병합 확인 (기본 '아니요')
+      const v = await ask("다시 병합", `<p><b>${p.key}.merge.wav</b>가 이미 있습니다. 다시 병합하면 병합 음성과 대화록을 새로 만들어 덮어씁니다.</p>
+        <div class="path">${mergeWavDir()}\\${p.key}.merge.wav<br>${mergeTxtDir()}\\${p.key}.merge.stt.txt · ${p.key}.merge.stt.json</div>
+        <p>${p.edited || M.dirty ? '<b style="color:var(--danger-60)">✎ 고친 대화록도 새로 만든 것으로 바뀝니다.</b>' : "대화록을 고친 적이 있어도 새로 만든 것으로 바뀝니다."}</p>
+        <p style="font-size:13px;color:var(--muted)">보정 ${p.off ?? 0}ms → ${o}ms · 채널 인식 결과는 다시 인식하지 않고 씁니다 · 원본 _rx.wav·_tx.wav는 바꾸지 않습니다</p>`,
+        [{ t: "다시 병합", v: true, cls: "danger" }, { t: "아니요", v: false, cls: "blue", def: true, esc: true }]);
+      if (!v) { mMsg("다시 병합하지 않았습니다 · 파일 변경 없음"); return; }
+    }
+    if (p.noJson) { // FR-36, OI-09: .stt.txt만 있고 단어 시간 없음 → 덮어쓰기 확인 (기본 '아니요')
+      const sd = p.noJson, nm = sd === "rx" ? "고객" : "상담사";
+      const v = await ask("단어 시간 없는 채널 결과", `<p>${nm} 채널 결과 <b>${p.key}_${sd}.stt.txt</b>는 있으나 단어 시간(<b>.stt.json</b>)이 없어 대화록을 만들 수 없습니다.</p>
+        <p>${nm} 채널을 다시 인식해 기존 문장을 덮어쓸까요? 메인 창 ②에서 고친 문장도 새 인식 결과로 바뀝니다.</p><div class="path">${fullDir()}\\${p.key}_${sd}.stt.txt</div>`,
+        [{ t: "다시 인식해 덮어쓰기", v: true, cls: "danger" }, { t: "아니요", v: false, cls: "blue", def: true, esc: true }]);
+      if (!v) { mMsg("처리를 멈췄습니다 (단어 시간 없음) · 파일 변경 없음"); return; }
+    }
+    mStartSingle(p, "run", o);
+  }
+  async function mReRec() {
+    if (M.busy) return;
+    const p = curP(); if (!pairOk(p) || !p.done) { mMsg("[다시 인식]은 병합 완료한 쌍에서만 씁니다"); return; }
+    const v = await ask("다시 인식", `<p>두 채널을 새로 인식해 채널 결과 파일을 덮어쓰고, 대화록을 다시 만들어 저장합니다.</p>
+      <div class="path">${fullDir()}\\${p.key}_rx.stt.txt · .stt.json<br>${fullDir()}\\${p.key}_tx.stt.txt · .stt.json<br>${mergeTxtDir()}\\${p.key}.merge.stt.txt · .merge.stt.json</div>
+      <p>메인 창 ② 원본 음성인식 결과에도 새 결과가 보입니다. 고친 대화록은 새로 만든 것으로 바뀝니다.</p>
+      <p style="font-size:13px;color:var(--muted)">인식이 실패하면 기존 파일을 그대로 둡니다 · 병합 음성(.merge.wav)은 바꾸지 않습니다 · 보정은 기록값 ${p.off}ms를 씁니다</p>`,
+      [{ t: "다시 인식", v: true, cls: "danger" }, { t: "아니요", v: false, cls: "blue", def: true, esc: true }]);
+    if (!v) { mMsg("다시 인식하지 않았습니다 · 파일 변경 없음"); return; }
+    mStartSingle(p, "rerec", p.off);
+  }
+  function mStartSingle(p, mode, o) {
+    M.busy = "single"; M.dirty = false; mTools(); mList();
+    const steps = pairSteps(p, mode, o), n = steps.length;
+    M.job = runJob(steps, {
+      step: (st, i, r) => { $("mgProg").style.width = ((i + r) / n * 100) + "%"; mStepTxt(`${i + 1}/${n} ${st.lab} ${Math.round(r * 100)}%`); mMsg(st.rec ? `리얼타임 페이싱 ${$("mgPace").value === "1" ? "사용" : "사용 안 함"} · [인식 중지]로 멈출 수 있습니다` : p.key); },
+      fail: () => {},
+      done: () => {
+        M.busy = null; M.job = null; mStepTxt("✓ 완료");
+        mMsg(`${p.key} 대화 병합 완료 · ${p.key}.merge.wav · .merge.stt.txt · .merge.stt.json 저장`);
+        setTimeout(() => $("mgProg").style.width = "0", 600); M.tab = "dlg"; mTab("dlg"); mRefresh(); toast(`${p.key} 대화 병합 완료`);
+      }
+    });
+  }
+  function mAbort(quiet) {
+    if (M.job) M.job.abort(); M.job = null;
+    if (M.busy === "batch") return mBatchEnd(true, quiet);
+    M.busy = null; $("mgProg").style.width = "0"; mStepTxt("■ 중지함");
+    mMsg("인식을 중지했습니다 · 대화록을 저장하지 않았습니다 (이 쌍은 ○ 미처리로 남음, 쓰다 만 파일 없음)"); mRefresh();
+  }
+
+  // ---------- 전체 쌍 일괄 처리 ----------
+  async function mBatch() {
+    if (M.busy) return;
+    if (!(await mDirtyGuard())) return;
+    const full = PAIRS.filter(pairOk), todo = full.filter(p => !p.done), np = PAIRS.length - full.length;
+    const mode = await ask("전체 쌍 일괄 처리", `<p>원본 음성 폴더 <b>${SRC_DIR}</b>의 쌍을 목록 순서대로 <b>병합 → 채널 인식 → 대화록 저장</b>합니다.</p>
+      <label class="opt"><input type="radio" name="bm" value="todo" checked><span><b>미처리 쌍만</b> (${todo.length}쌍) · 기본<small>✔ 병합 완료한 쌍 ${full.length - todo.length}개는 건너뜁니다</small></span></label>
+      <label class="opt"><input type="radio" name="bm" value="all"><span><b>처리한 쌍도 다시 처리</b> (${full.length}쌍)<small>병합 음성과 대화록을 덮어씁니다. 시작할 때 한 번만 확인하고 쌍마다 묻지 않습니다</small></span></label>
+      <p style="font-size:13px;color:var(--muted)">⚠ 짝 없음 ${np}쌍은 건너뜁니다 · 쌍마다 기록된 보정값(없으면 0ms)을 씁니다 · 이미 있는 채널 인식 결과는 다시 인식하지 않습니다 · 한 쌍이 실패해도 다음 쌍을 계속합니다</p>`,
+      [{ t: "취소", v: null, esc: true }, { t: "시작", v: "go", cls: "blue", def: true }], () => document.querySelector("input[name=bm]:checked").value);
+    if (!mode) return;
+    if (mode === "all") {
+      const v = await ask("처리한 쌍도 다시 처리", `<p>병합 완료한 ${full.length - todo.length}쌍의 병합 음성(.merge.wav)과 대화록(.merge.stt.txt·.json)을 덮어씁니다. 고친 대화록도 새로 만든 것으로 바뀝니다.</p><p>쌍마다 다시 묻지 않습니다. 계속할까요?</p>`,
+        [{ t: "다시 처리", v: true, cls: "danger" }, { t: "아니요", v: false, cls: "blue", def: true, esc: true }]);
+      if (!v) return;
+    }
+    mBatchStart(mode === "all");
+  }
+  function mBatchStart(redo) {
+    const queue = PAIRS.slice();
+    M.batch = { redo, queue, i: 0, k: 0, n: queue.filter(p => pairOk(p) && (redo || !p.done)).length, ok: [], skip: [], fail: [], curKey: null };
+    M.busy = "batch"; mTools(); mList(); mBatchNext();
+  }
+  function mBatchNext() {
+    const B = M.batch; if (!B) return;
+    while (B.i < B.queue.length) {
+      const p = B.queue[B.i];
+      if (!pairOk(p)) { B.skip.push([p.key, "짝 없음"]); B.i++; continue; }
+      if (p.done && !B.redo) { B.skip.push([p.key, "이미 처리함"]); B.i++; continue; }
+      break;
+    }
+    if (B.i >= B.queue.length) return mBatchEnd(false);
+    const p = B.queue[B.i]; B.k++; B.curKey = p.key; mList();
+    const steps = pairSteps(p, "batch", p.off ?? 0), n = steps.length;
+    M.job = runJob(steps, {
+      step: (st, i, r) => mBatchShow(B, p, st, r, (i + r) / n),
+      fail: st => { B.fail.push([p.key, st.fail]); B.i++; M.job = null; mList(); mBatchNext(); },
+      done: () => { B.ok.push(p.key); B.i++; M.job = null; if (curP() === p) { mResult(); mTools(); } mList(); mBatchNext(); }, // 쌍 하나가 끝날 때마다 목록 상태를 ✔로
+    });
+  }
+  function mBatchShow(B, p, st, r, pr) {
+    const all = (B.k - 1 + pr) / Math.max(1, B.n) * 100;
+    $("mgBN").textContent = `${B.k} / ${B.n}`; $("mgBBar").style.width = all + "%";
+    $("mgBKey").textContent = p.key; $("mgBStep").textContent = st.lab;
+    $("mgBCh").style.width = (r * 100) + "%"; $("mgBPct").textContent = `${Math.round(r * 100)}%`;
+    $("mgProg").style.width = all + "%"; mStepTxt(`일괄 처리 ${B.k}/${B.n}`); mMsg(`${p.key} · ${st.lab}`);
+  }
+  async function mBatchEnd(stopped, quiet) {
+    const B = M.batch; if (!B) return;
+    const rest = stopped ? B.queue.slice(B.i).filter(p => pairOk(p) && (B.redo || !p.done)).map(p => p.key) : [];
+    M.busy = null; M.batch = null; M.job = null; $("mgProg").style.width = "0";
+    mStepTxt(stopped ? "■ 일괄 처리 중지" : "✓ 일괄 처리 끝");
+    mMsg(`성공 ${B.ok.length} · 건너뜀 ${B.skip.length} · 실패 ${B.fail.length}${stopped ? ` · 처리하지 않음 ${rest.length}` : ""}`);
+    mRefresh();
+    if (!quiet) await mBatchResult(B, stopped, rest);
+  }
+  function mBatchResult(B, stopped, rest) {
+    const sec = (title, arr, fmt) => arr.length ? `<h5>${title} ${arr.length}</h5>` + arr.map(fmt).join("") : "";
+    return ask(stopped ? "일괄 처리를 중지했습니다" : "일괄 처리 결과", `
+      ${stopped ? "<p>[중지]로 멈췄습니다. 진행 중이던 쌍은 대화록을 저장하지 않아 ○ 미처리로 남았고, 이미 끝난 쌍의 파일은 그대로 둡니다.</p>" : ""}
+      <div class="cnt"><span class="badge ok">성공 ${B.ok.length}</span><span class="badge skip">건너뜀 ${B.skip.length}</span><span class="badge fail">실패 ${B.fail.length}</span>${stopped ? `<span class="badge none">처리하지 않음 ${rest.length}</span>` : ""}</div>
+      <div class="res">${sec("✓ 성공", B.ok, k => `<div><span class="k">${k}</span></div>`)}${sec("– 건너뜀", B.skip, ([k, w]) => `<div><span class="k">${k}</span> · ${w}</div>`)}${sec("✕ 실패", B.fail, ([k, w]) => `<div><span class="k">${k}</span> · ${w}</div>`)}${stopped ? sec("○ 처리하지 않은 쌍", rest, k => `<div><span class="k">${k}</span></div>`) : ""}</div>`,
+      [{ t: "확인", v: true, cls: "blue", def: true, esc: true }]);
+  }
+
+  function mRefresh() { mList(); mTools(); mResult(); mRender(); }
+
+  Object.assign(ACT, {
+    mgClose: mClose, mgRun: mRun, mgReRec: mReRec, mgBatch: mBatch, mgStop: () => mAbort(false), mgSave: mSave,
+    mgPrev: () => mStep(-1), mgNext: () => mStep(1), mgPlay: mPlayToggle, mgStopPlay: () => mPlayStop(false),
+    mgZin: () => mZoomAt(M.playing || M.playhead ? M.playhead : (M.view[0] + M.view[1]) / 2, 0.6), mgZout: () => mZoomAt((M.view[0] + M.view[1]) / 2, 1 / 0.6), mgZall: () => mSetView(0, mDur(curP())),
+  });
+
+  // ---------- 키 (모달: 열린 창이 키를 받는다) ----------
+  function keyRoute(e) {
+    if (ASK) {
+      if (e.key === "Escape") { e.preventDefault(); ASK.cancel(); }
+      else if (!["Tab", "Enter", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) e.preventDefault();
+      return true;
+    }
+    if (!M.open) return false;
+    const k = e.key, C = e.ctrlKey, Sh = e.shiftKey, ed = e.target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName);
+    const run = f => { e.preventDefault(); f(); };
+    if (k === "F1") return run(ACT.help), true;
+    if (k === "Escape") return run(mClose), true;
+    if (k === "F5") return run(C && Sh ? mBatch : C ? mReRec : mRun), true;
+    if (C && (k === "s" || k === "S")) return run(mSave), true;
+    if (k === "PageUp") return run(() => mStep(-1)), true;
+    if (k === "PageDown") return run(() => mStep(1)), true;
+    if (C && ["1", "2", "3"].includes(k)) return run(() => mTarget(["both", "rx", "tx"][+k - 1])), true;
+    if (["F6", "F7"].includes(k)) { e.preventDefault(); return true; }
+    if (ed) return true;
+    if (k === " ") return run(mPlayToggle), true;
+    if (Sh && k === "ArrowUp") return run(ACT.mgZin), true;
+    if (Sh && k === "ArrowDown") return run(ACT.mgZout), true;
+    if (Sh && (k === "A" || k === "a")) return run(ACT.mgZall), true;
+    if (Sh && (k === "S" || k === "s")) return run(mFitLine), true;
+    if (C && k === "ArrowUp") return run(() => { M.vz = Math.min(8, M.vz * 1.5); mRender(); }), true;
+    if (C && k === "ArrowDown") return run(() => { M.vz = Math.max(1, M.vz / 1.5); mRender(); }), true;
+    if (k === "ArrowLeft" || k === "ArrowRight") return run(() => { M.playhead = Math.max(0, Math.min(mDur(curP()), M.playhead + (k === "ArrowLeft" ? -1 : 1) * (Sh ? 1 : 0.1))); M.playing ? mPlayFrom(M.playhead) : mRender(); }), true;
+    return true;
+  }
+
+  // ---------- 시안 상태 바로 보기 ----------
+  async function mDemo(v) {
+    if (!v) return;
+    if (ASK) ASK.cancel();
+    if (M.busy) mAbort(true);
+    resetPairs(); M.dirty = false; mPlayStop(true); mTarget("both"); $("mgQ").value = ""; $("mgFlt").value = "all";
+    const at = k => PAIRS.findIndex(p => p.key.endsWith(k));
+    M.tab = "dlg"; mTab("dlg");
+    const pick = k => mSelect(at(k), true);
+    switch (v) {
+      case "done": await pick("1028"); break;
+      case "todo": await pick("1005"); break;
+      case "nopair": await pick("1033"); break;
+      case "offset": await pick("1028"); $("mgOff").value = 180; mSetView(0, 40); mOffChanged(); break;
+      case "edit": {
+        await pick("1028"); const l = $("mgDlg").querySelectorAll(".ln")[1];
+        l.appendChild(document.createTextNode(" 요")); M.dirty = true; mBadge(); mTools(); mMsg("대화록을 고쳤습니다 · [저장](Ctrl+S)하면 .merge.stt.txt만 덮어씁니다"); break;
+      }
+      case "play": await pick("1028"); M.target = "both"; mSetView(0, 30); mPlayFrom(9.4); break;
+      case "tabrx": await pick("1028"); mTab("rx"); break;
+      case "single": await pick("1040"); mStartSingle(curP(), "run", 0); break;
+      case "remerge": await pick("1028"); mRun(); break;
+      case "rerec": await pick("1028"); mReRec(); break;
+      case "nojson": await pick("1047"); mRun(); break;
+      case "batchsel": await pick("1028"); mBatch(); break;
+      case "batchrun": await pick("1028"); mBatchStart(false); break;
+      case "batchres": await pick("1028"); mBatchResult({ ok: [PAIRS[1].key, PAIRS[3].key], skip: [[PAIRS[0].key, "이미 처리함"], [PAIRS[2].key, "짝 없음"], [PAIRS[5].key, "이미 처리함"]], fail: [[PAIRS[4].key, "고객(rx) 결과에 단어 시간 없음 (.stt.json 없음) · 기존 문장 유지"]] }, false, []); break;
+      case "batchstop": await pick("1028"); mBatchResult({ ok: [PAIRS[1].key], skip: [[PAIRS[0].key, "이미 처리함"], [PAIRS[2].key, "짝 없음"]], fail: [] }, true, [PAIRS[3].key, PAIRS[4].key]); break;
+    }
+    $("mgDemo").value = "";
+  }
+  $("mgDemo").addEventListener("change", e => mDemo(e.target.value));
+
+  window.addEventListener("resize", () => { render(); mRender(); });
   loadFile(cur);
   // 시안 첫 화면: 예시 구간 선택
   setSel(6.62, 11.05);
+  // 주소 끝 #merge-상태 / #drawer / #dirs 로 특정 화면을 바로 연다 (검토·스크린샷용)
+  const hs = location.hash.slice(1);
+  if (hs === "drawer") ACT.drawer();
+  else if (hs === "dirs") ACT.outDir();
+  else if (hs.startsWith("merge")) mOpen().then(() => mDemo(hs.split("-")[1] || "done"));
 })();
 </script>
 </body>
