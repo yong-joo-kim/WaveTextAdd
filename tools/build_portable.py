@@ -5,7 +5,16 @@
   - PyInstaller 폴더 방식: WaveTextAdd.exe + 라이브러리 (설치·관리자 권한 불필요)
   - 포함하지 않음: config.local.json(API 키), 음성 데이터, 시험 파일
   - 음성인식 서버 설정(서버 주소·포트·API 키)은 실행 후 [설정] → [음성인식 서버 설정]에서 입력한다.
+
+코드 서명(현장 PC의 Windows 보호 경고 방지):
+  코드 서명 인증서가 있으면 환경 변수로 알려 주면 WaveTextAdd.exe에 서명한다. 인증서·암호는 저장소에 넣지 않는다.
+    WAVETEXTADD_SIGN_PFX   = 인증서 파일(.pfx) 경로      (또는)
+    WAVETEXTADD_SIGN_SHA1  = 인증서 저장소에 설치된 인증서 지문
+    WAVETEXTADD_SIGN_PASS  = .pfx 암호(있을 때)
+    WAVETEXTADD_SIGN_TS    = 타임스탬프 서버 주소(인증서 발급처 안내 값, 권장)
+  지정하지 않으면 서명 없이 만든다(이때는 사용설명서 1장의 '경고 없이 옮기기' 방법으로 배포한다).
 """
+import os
 import shutil
 import subprocess
 import sys
@@ -32,6 +41,8 @@ README = """WaveTextAdd {ver} — 음성학습용 Wave/Text 생성기 (폐쇄망
 
 설치
   1) 이 zip을 원하는 폴더에 풉니다. (설치·관리자 권한 불필요, 인터넷 불필요)
+     인터넷(브라우저·메신저·메일)으로 받은 zip이면 풀기 전에 zip 파일 [속성] > [차단 해제]를
+     체크하세요. 그래야 "Windows의 PC 보호" 경고가 뜨지 않습니다. (USB·사내 공유 폴더로 옮긴 zip은 해당 없음)
   2) WaveTextAdd.exe 를 실행합니다.
   3) [저장 폴더] 창에서 원본 음성 폴더(필수)를 지정합니다.
 
@@ -45,12 +56,70 @@ README = """WaveTextAdd {ver} — 음성학습용 Wave/Text 생성기 (폐쇄망
 """
 
 
+VERSION_INFO = """VSVersionInfo(
+  ffi=FixedFileInfo(filevers={t}, prodvers={t}, mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
+  kids=[
+    StringFileInfo([StringTable('041204b0', [
+      StringStruct('ProductName', 'WaveTextAdd'),
+      StringStruct('FileDescription', 'WaveTextAdd 음성학습용 Wave/Text 생성기'),
+      StringStruct('FileVersion', '{v}'),
+      StringStruct('ProductVersion', '{v}'),
+      StringStruct('InternalName', 'WaveTextAdd'),
+      StringStruct('OriginalFilename', 'WaveTextAdd.exe')])]),
+    VarFileInfo([VarStruct('Translation', [0x0412, 1200])])
+  ]
+)
+"""
+
+
+def version_file():
+    """exe 속성의 제품 이름·버전 정보(이름·버전이 없는 exe는 보안 프로그램이 더 의심한다)."""
+    nums = tuple(int(x) for x in __version__.split(".")[:3]) + (0,)
+    p = BUILD / "version_info.txt"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(VERSION_INFO.format(t=nums, v=__version__), encoding="utf-8")
+    return p
+
+
+def find_signtool():
+    kits = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Windows Kits" / "10" / "bin"
+    found = sorted(kits.glob("10.*/x64/signtool.exe"))
+    return found[-1] if found else shutil.which("signtool")
+
+
+def sign(exe):
+    """환경 변수에 코드 서명 인증서가 지정되어 있으면 서명하고 검증한다. 없으면 False."""
+    pfx, sha1 = os.environ.get("WAVETEXTADD_SIGN_PFX"), os.environ.get("WAVETEXTADD_SIGN_SHA1")
+    if not (pfx or sha1):
+        print("알림: 코드 서명 인증서가 지정되지 않아 서명 없이 만듭니다 (WAVETEXTADD_SIGN_PFX 또는 WAVETEXTADD_SIGN_SHA1).")
+        return False
+    tool = find_signtool()
+    if not tool:
+        raise SystemExit("signtool.exe를 찾지 못했습니다 (Windows SDK 설치 필요).")
+    cmd = [str(tool), "sign", "/fd", "SHA256", "/d", "WaveTextAdd"]
+    if pfx:
+        cmd += ["/f", pfx]
+        if os.environ.get("WAVETEXTADD_SIGN_PASS"):
+            cmd += ["/p", os.environ["WAVETEXTADD_SIGN_PASS"]]
+    else:
+        cmd += ["/sha1", sha1]
+    ts = os.environ.get("WAVETEXTADD_SIGN_TS")
+    if ts:
+        cmd += ["/tr", ts, "/td", "SHA256"]
+    else:
+        print("경고: 타임스탬프 서버(WAVETEXTADD_SIGN_TS)가 없어 인증서가 만료되면 서명도 무효가 됩니다.")
+    subprocess.run(cmd + [str(exe)], check=True)
+    subprocess.run([str(tool), "verify", "/pa", str(exe)], check=True)
+    print(f"서명 완료: {exe}")
+    return True
+
+
 def main():
     shutil.rmtree(BUILD, ignore_errors=True)
     shutil.rmtree(APP, ignore_errors=True)
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--windowed", "--onedir",
            "--name", NAME, "--paths", str(ROOT / "src"), "--distpath", str(DIST), "--workpath", str(BUILD),
-           "--specpath", str(BUILD)]
+           "--specpath", str(BUILD), "--version-file", str(version_file())]
     for m in EXCLUDES:
         cmd += ["--exclude-module", m]
     fonts = ROOT / "src" / "wavetextadd" / "assets" / "fonts"
@@ -58,6 +127,7 @@ def main():
         cmd += ["--add-data", f"{fonts};wavetextadd/assets/fonts"]  # theme.load_fonts가 찾는 위치
     cmd.append(str(ROOT / "src" / "wavetextadd" / "__main__.py"))
     subprocess.run(cmd, check=True)
+    sign(APP / f"{NAME}.exe")
     (APP / "읽어보기.txt").write_text(README.format(ver=__version__), encoding="utf-8")
     manual = ROOT / "docs" / "06_manual" / "사용설명서.md"
     if manual.exists():
