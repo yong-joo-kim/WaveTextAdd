@@ -1,5 +1,5 @@
 """WaveTextAdd 메인 창: 4분할(① 원본 파형, ② 원본 인식 결과, ③ 학습용 Wave, ④ 학습용 Text) + 파일 목록 서랍 + 상태줄.
-자동분할생성은 별도 창에서 진행한다(창이 열려 있으면 메인 창은 쓸 수 없다)."""
+자동분할생성과 대화 병합은 별도 창에서 진행한다(창이 열려 있으면 메인 창은 쓸 수 없다)."""
 import threading
 import time
 from dataclasses import asdict, dataclass, field, replace
@@ -15,10 +15,11 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, Q
                                QSizePolicy, QSplitter, QStackedWidget, QTextEdit, QToolButton, QVBoxLayout, QWidget)
 
 from wavetextadd import __version__, config, paths
-from wavetextadd.audio import autosplit, convert, denoise, segment, wavio
+from wavetextadd.audio import autosplit, convert, denoise, merge, segment, wavio
 from wavetextadd.audio.autosplit import Seg
 from wavetextadd.paths import Folders
 from wavetextadd.stt import client
+from wavetextadd.ui import merge_window
 from wavetextadd.ui.dialogs import FolderDialog, HelpDialog, SettingsDialog, pick_folder
 from wavetextadd.ui.player import Player
 from wavetextadd.ui.segments import SegmentTable, fmt_t
@@ -57,6 +58,18 @@ class TimeEdit(QLineEdit):
 PACING_NAMES = ["사용", "사용 안 함"]
 PACING_TIP = ("서버로 음성을 실제 재생 속도에 맞춰 보낼지 정합니다.\n사용: 녹취 길이만큼 걸립니다.\n"
               "사용 안 함: 훨씬 빠릅니다. 실시간 입력만 받는 서버에서는 인식이 실패할 수 있습니다.")
+
+
+class ElideLabel(QLabel):
+    """칸이 좁으면 끝을 …로 줄여 그린다. text()는 전체 글을 그대로 돌려준다 (D-06)."""
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        r = self.contentsRect()  # 스타일시트 여백(padding)은 이미 빠져 있다
+        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, max(0, r.width()))
+        p.setPen(self.palette().windowText().color())
+        p.drawText(r, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), text)
+        p.end()
 
 
 class FileCombo(QComboBox):
@@ -113,6 +126,9 @@ class MainWindow(QMainWindow):
         self.sources = []
         self.infos = {}
         self.counts = {}
+        self.merge_keys = {}    # 짝 있는 rx/tx 경로(소문자) → 대화 병합 키 (FR-46)
+        self.merge_done = set()  # 병합 완료한 키(소문자)
+        self.merge_dlg = None   # 대화 병합 창 (처음 열 때 만든다)
         self.cur = -1
         self.audio = None
         self.profile = None
@@ -251,6 +267,7 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         self._act(m, "학습용 파일 다시 인식", self.run_out_stt, "Ctrl+F5")
         self.act_auto = self._act(mb, "자동분할생성(&A)", self.open_auto, "F6")  # 누르면 바로 창이 열린다
+        self.act_merge = self._act(mb, "대화병합(&M)", self.open_merge, "F7")  # [자동분할생성] 바로 오른쪽 (FR-31)
         m = mb.addMenu("설정(&O)")
         self._act(m, "음성인식 서버 설정…", self.open_settings)  # 저장 폴더 설정은 파일 메뉴에만 둔다
         m = mb.addMenu("도움말(&H)")
@@ -759,8 +776,14 @@ class MainWindow(QMainWindow):
             v.addWidget(w)
             return out
 
-        self.st_ch, self.st_dur1, self.st_sel, self.st_msg = row((80, None), (90, "num"), (260, "num"), (0, None))
-        self.st_orig, self.st_dur2, self.st_fmt, self.st_prog = row((80, None), (90, "num"), (440, "fmt"), (0, None))
+        # 저장 폴더 7곳을 1440px에서 줄이지 않고 보이도록 앞 칸을 좁혔다 (v0.2.0, NFR-07)
+        self.st_ch, self.st_dur1, self.st_sel, self.st_msg = row((64, None), (80, "num"), (260, "num"), (0, None))
+        self.st_orig, self.st_dur2, self.st_fmt, self.st_prog = row((64, None), (80, "num"), (440, "fmt"), (0, None))
+        old = self.st_prog  # 저장 폴더 7곳: 넘치면 끝을 …로 줄인다 (D-06, NFR-07)
+        self.st_prog = ElideLabel()
+        self.st_prog.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        old.parentWidget().layout().replaceWidget(old, self.st_prog)
+        old.deleteLater()
         self.st_orig.setText("원본")
         self.st_dur1.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.st_dur2.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
@@ -842,6 +865,7 @@ class MainWindow(QMainWindow):
                 except (wavio.UnsupportedWav, OSError) as e:
                     self.infos[p] = str(e)
             self.counts = paths.pair_counts(folders)
+            self._load_merge_marks()
         finally:
             QGuiApplication.restoreOverrideCursor()
         self.drawer_dir.setText(folders.src)
@@ -856,6 +880,13 @@ class MainWindow(QMainWindow):
         self.load_index(first, ask=False)
         if paths.folder_conflict(folders):  # 설정 파일로 겹친 폴더를 열면 바로 알린다 (V3R-2)
             self.message(paths.folder_conflict_message(folders) + " 자동분할생성은 [저장 폴더]에서 바꾼 뒤 쓸 수 있습니다.", error=True)
+        elif paths.merge_folder_conflicts(folders):
+            self.message(paths.merge_conflict_message(folders) + " 대화 병합은 [저장 폴더]에서 바꾼 뒤 쓸 수 있습니다.", error=True)
+
+    def _load_merge_marks(self):
+        """파일 목록의 병합 표시 자료: 짝 있는 rx/tx와 병합 완료 키 (FR-46)."""
+        self.merge_keys = merge.partner_keys(self.sources)
+        self.merge_done = paths.merge_done_keys(self.folders)
 
     def _fill_list(self):
         self.file_list.clear()
@@ -879,9 +910,16 @@ class MainWindow(QMainWindow):
         info = self.infos.get(p)
         ok = isinstance(info, wavio.WavInfo)
         dur = f"{info.duration:.1f}초" if ok else "읽기 불가"
-        it.setText(f"{'✔' if n else '○' if ok else '✕'}  {p.name}    {f'{n}쌍 · ' if n else ''}{dur}")
+        key = self.merge_keys.get(str(p).lower())
+        mark = ""
+        tip = wavio.describe(info) if ok else f"건너뜀: {info}"
+        if key is not None:  # 짝 있는 _rx/_tx에만 병합 표시를 덧붙인다 (FR-46)
+            done = key.lower() in self.merge_done
+            mark = "    병합 ✔" if done else "    병합 ○"
+            tip += f"\n{'대화 병합 완료' if done else '대화 병합 미처리'} (짝: {key})"
+        it.setText(f"{'✔' if n else '○' if ok else '✕'}  {p.name}    {f'{n}쌍 · ' if n else ''}{dur}{mark}")
         self.auto_file.setItemText(i, it.text())
-        it.setToolTip(wavio.describe(info) if ok else f"건너뜀: {info}")
+        it.setToolTip(tip)
         it.setData(Qt.ItemDataRole.UserRole + 1, n)
 
     def _filter_list(self):
@@ -1786,6 +1824,61 @@ class MainWindow(QMainWindow):
             self.message(f"{path} 저장")
         return True
 
+    # ================= 대화 병합 (v0.2.0) =================
+    def open_merge(self):
+        """[대화병합](F7): 대화 병합 창을 연다 (FR-31, FR-46, 8.5-1)."""
+        if self.auto_mode or (self.merge_dlg is not None and self.merge_dlg.isVisible()):
+            return
+        if not self.folders.src.strip() or not Path(self.folders.src).is_dir():
+            self.message("원본 음성 폴더를 먼저 지정하세요. ([저장 폴더]에서 지정)", error=True)
+            return
+        if self.src_worker is not None:
+            self.message("원본 음성인식이 끝난 뒤(또는 [인식 중지] 뒤) 대화 병합 창을 여세요.", error=True)
+            return
+        if self.src_dirty and self.audio is not None:
+            r = merge_window.ask_save(self, "대화 병합 창 열기", "② 원본 음성인식 결과를 고치고 저장하지 않았습니다. "
+                                      "대화 병합은 같은 채널 결과 파일을 쓰므로 먼저 정해 주세요.")
+            if r == "cancel":
+                return
+            if r == "save" and not self.save_text("src"):
+                return
+            if r == "discard":
+                self._reload_src_text()
+        self.player.stop()
+        prefer = None
+        if 0 <= self.cur < len(self.sources):  # 메인에서 연 파일이 짝 있는 rx/tx면 그 쌍을 먼저 고른다 (D-08)
+            prefer = self.merge_keys.get(str(self.sources[self.cur]).lower())
+        if self.merge_dlg is None:
+            self.merge_dlg = merge_window.MergeWindow(self)
+            self.merge_dlg.finished.connect(self._merge_closed)
+        self.merge_dlg.open_for(prefer)
+
+    def _merge_closed(self, _result):
+        """병합 창을 닫으면 목록의 처리·병합 표시와 현재 파일 ②를 파일에서 다시 읽는다 (FR-46)."""
+        self.counts = paths.pair_counts(self.folders)
+        self._load_merge_marks()
+        for i in range(len(self.sources)):
+            self._list_text(i)
+        self._filter_list()
+        if self.audio is not None and not self.src_dirty and self.src_worker is None:
+            self._reload_src_text()
+        self._update_status()
+        self.message("대화 병합 창을 닫았습니다 · 파일 목록의 병합 표시와 ②를 다시 읽었습니다")
+
+    def _reload_src_text(self):
+        """현재 파일의 ② 원본 인식 결과·단어 시간을 파일에서 다시 읽는다."""
+        if self.audio is None or not (0 <= self.cur < len(self.sources)):
+            return
+        base = self.sources[self.cur].stem
+        text = paths.read_text(paths.full_stt_path(self.folders, base))
+        self._set_src_text(text or "")
+        self.src_dirty = False
+        self.meta = paths.load_meta(self.folders, base)
+        self._src_words = (self.meta.get("words") or [], 0.0)
+        self._src_range = None
+        self._src_spans = None
+        set_badge(self.src_badge, "ok" if text is not None else "none", "저장됨" if text is not None else "미실행")
+
     # ================= 자동분할생성 =================
     def open_auto(self):
         """메뉴를 누르면 자동분할생성 창을 연다. 메인 창에서 고치던 글은 먼저 처리한다."""
@@ -2367,14 +2460,14 @@ class MainWindow(QMainWindow):
             s = self.wave.sel
             self.st_sel.setText(f"{s[0]:.3f} to {s[1]:.3f} ({s[1] - s[0]:.3f})" if s else f"0.000 to {a.duration:.3f} (전체)")
         done = sum(1 for p in self.sources if self.counts.get(p.stem.lower()))
-        try:
+        try:  # 저장 폴더 7곳: 마지막 폴더 이름만, 직접 지정은 *, 전체 경로·확정 문구는 풍선 도움말 (D-06, FR-19)
             f = self.folders
-            dirs = (f"원본 음성인식 Text → {f.full_dir} · 사용자 분할 음성 Wav → {f.wav_dir} · 사용자 분할 음성인식 Text → {f.part_txt_dir}"
-                    f" · 자동 분할 음성 Wav → {f.auto_wav_dir} · 자동 분할 음성인식 Text → {f.auto_txt_dir}")
+            short = " · ".join(f"{f.resolve(k).name}{'*' if getattr(f, k).strip() else ''}" for k in paths.FOLDER_KEYS)
+            tip = "\n".join(f"{paths.FOLDER_LABELS[k]} → {self._dir_note(k)}" for k in paths.FOLDER_KEYS)
         except ValueError:
-            dirs = "저장 폴더 미설정"
-        self.st_prog.setText(f"진행: 생성 완료 {done:,}개 / 전체 {len(self.sources):,}개 · {dirs}")
-        self.st_prog.setToolTip(dirs.replace(" · ", "\n"))
+            short = tip = "저장 폴더 미설정"
+        self.st_prog.setText(f"진행: 생성 완료 {done:,}개 / 전체 {len(self.sources):,}개 · 저장: {short}")
+        self.st_prog.setToolTip(tip)
         self.lbl_full_dir.setText(f"원본 음성인식 Text: {self._dir_note('full')}")
         if self._pair() is None:
             self.lbl_out_path.setText(f"사용자 분할 음성 Wav: {self._dir_note('wav')}")

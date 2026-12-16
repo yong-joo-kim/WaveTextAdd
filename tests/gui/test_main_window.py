@@ -81,8 +81,11 @@ def win(qtbot, tmp_path, monkeypatch, speech_wav):
 def test_opens_first_unprocessed_and_status(win):
     assert win.sources[0].name == "a_0001.wav" and win.cur == 0
     assert win.st_fmt.text() == "6.000초 · Wave PCM signed 16 bit, 8000 Hz, 128 kbps, mono"
-    assert "사용자 분할 음성 Wav →" in win.st_prog.text() and "원본 음성인식 Text →" in win.st_prog.text()
-    assert "자동 분할 음성 Wav →" in win.st_prog.text()
+    # v0.2.0 D-06: 상태줄은 저장 폴더 7곳의 마지막 폴더 이름만, 확정 문구·전체 경로는 풍선 도움말
+    assert "저장: full-stt · manual-part-wav · manual-part-stt · auto-part-wav · auto-part-stt · merge-wav · merge-stt" in win.st_prog.text()
+    tip = win.st_prog.toolTip()
+    assert "사용자 분할 음성 Wav →" in tip and "원본 음성인식 Text →" in tip and "자동 분할 음성 Wav →" in tip
+    assert "병합 음성 Wav →" in tip and "병합 음성인식 Text →" in tip and "(기본값)" in tip
     assert not win.btn_create.isEnabled()
 
 
@@ -221,7 +224,7 @@ def test_folder_dialog_requires_source(qtbot, tmp_path):
     dlg.accept()
     assert dlg.result() == 0 and "필수" in dlg.src_hint.text()
     dlg.src.setText(str(tmp_path))
-    assert list(dlg.edits) == ["full", "wav", "part_txt", "auto_wav", "auto_txt"]
+    assert list(dlg.edits) == ["full", "wav", "part_txt", "auto_wav", "auto_txt", "merge_wav", "merge_txt"]  # v0.2.0 FR-02: 7곳
     assert dlg.edits["wav"].placeholderText() == f"비우면: {tmp_path}\\manual-part-wav"
     assert dlg.edits["auto_txt"].placeholderText() == f"비우면: {tmp_path}\\auto-part-stt"
     dlg.edits["wav"].setText(str(tmp_path / "W"))

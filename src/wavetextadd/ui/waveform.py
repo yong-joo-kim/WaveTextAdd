@@ -82,6 +82,7 @@ class WaveformView(QWidget):
         self.bands = []         # 자동 분할 구간 [(시작, 끝, 표시 글자, 색 이름)]
         self.cur_band = None
         self.band_edit = False  # 현재 띠의 경계를 끌어 고칠 수 있는지
+        self.wave_color = None  # 파형 색 (대화 병합 창의 화자 색). None이면 기본 파랑
         self._drag = None
         self._font = QFont(mono_family)
         self._font.setPixelSize(12)
@@ -224,7 +225,7 @@ class WaveformView(QWidget):
             pk = peaks(self.mono, self.rate, a, b, w)
             if pk is not None:
                 lo, hi, valid = pk
-                p.setPen(QPen(WAVE["wave"], 1))
+                p.setPen(QPen(self.wave_color or WAVE["wave"], 1))
                 idx = np.where(valid)[0]
                 y0 = mid - np.minimum(1.0, hi[idx] * self.vzoom) * amp
                 y1 = mid - np.maximum(-1.0, lo[idx] * self.vzoom) * amp + 1

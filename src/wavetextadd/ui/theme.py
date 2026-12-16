@@ -25,6 +25,10 @@ WAVE = {
     "band_cur": QColor(C["primary-60"]), "band_label": QColor(C["gray-70"]),
 }
 
+# 화자 색 (D-01): 고객 = primary-50, 상담사 = gray-70. 항상 "고객"/"상담사" 글자와 ①/② 번호를 함께 쓴다 (NFR-06)
+SPEAKER_COLOR = {"rx": C["primary-50"], "tx": C["gray-70"]}
+SPEAKER_TEXT = {"rx": C["primary-60"], "tx": C["gray-90"]}
+
 FONT_FAMILIES = ["Pretendard GOV", "Pretendard", "Malgun Gothic"]
 MONO_FAMILIES = ["D2Coding", "Consolas"]
 
@@ -72,6 +76,13 @@ QToolButton#tb:disabled {{ color: {c['gray-40']}; }}
 #autoSplit::handle:vertical {{ background: {c['gray-20']}; background-clip: padding; border-top: 3px solid transparent; border-bottom: 3px solid transparent; }}
 #autoSplit::handle:vertical:hover {{ background: {c['primary-50']}; }}
 #autoSplit::handle:vertical:pressed {{ background: {c['primary-60']}; }}
+#mergeSplit::handle:vertical {{ background: {c['gray-20']}; background-clip: padding; border-top: 3px solid transparent; border-bottom: 3px solid transparent; }}
+#mergeSplit::handle:vertical:hover {{ background: {c['primary-50']}; }}
+#mergeSplit::handle:vertical:pressed {{ background: {c['primary-60']}; }}
+#batchBar {{ background: {c['info-5']}; border: 1px solid {c['info-10']}; border-radius: 6px; }}
+#spkTag {{ font-size: 13px; color: {c['gray-70']}; padding: 2px 8px; }}
+#readOnlyNote {{ background: {c['info-5']}; color: {c['info-60']}; font-size: 13px; padding: 6px 12px; }}
+#missing {{ background: {c['warning-5']}; color: {c['warning-60']}; font-weight: 700; }}
 
 QPushButton {{ min-height: 30px; padding: 0 12px; border: 1px solid {c['gray-50']}; border-radius: 6px; background: {c['gray-0']}; }}
 QPushButton:hover {{ background: {c['gray-5']}; }}
@@ -122,6 +133,7 @@ QLabel[badge="ok"] {{ font-size: 13px; padding: 0 8px; border-radius: 2px; borde
 QLabel[badge="warn"] {{ font-size: 13px; padding: 0 8px; border-radius: 2px; border: 1px solid {c['warning-10']}; background: {c['warning-5']}; color: {c['warning-60']}; }}
 QLabel[badge="edit"] {{ font-size: 13px; padding: 0 8px; border-radius: 2px; border: 1px solid {c['danger-10']}; background: {c['danger-5']}; color: {c['danger-60']}; }}
 QLabel[badge="err"] {{ font-size: 13px; padding: 0 8px; border-radius: 2px; border: 1px solid {c['danger-10']}; background: {c['danger-5']}; color: {c['danger-60']}; font-weight: 700; }}
+QLabel[badge="busy"] {{ font-size: 13px; padding: 0 8px; border-radius: 2px; border: 1px solid {c['primary-10']}; background: {c['primary-5']}; color: {c['primary-60']}; }}
 QLabel#over {{ color: {c['danger-60']}; font-weight: 700; }}
 
 #statusBox {{ background: {c['gray-0']}; border-top: 1px solid {c['gray-20']}; }}

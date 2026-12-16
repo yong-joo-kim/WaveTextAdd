@@ -56,6 +56,8 @@ class FolderDialog(QDialog):
         ("part_txt", "사용자 분할 음성인식 Text", "직접 선택해 자른 음성파일의 문장 <b>원본이름.stt-1.txt</b>, stt-2.txt …"),
         ("auto_wav", "자동 분할 음성 Wav", "자동분할생성으로 저장한 음성파일 <b>원본이름.part-1.wav</b>, part-2.wav …"),
         ("auto_txt", "자동 분할 음성인식 Text", "자동분할생성으로 저장한 문장 <b>원본이름.stt-1.txt</b>, stt-2.txt …"),
+        ("merge_wav", "병합 음성 Wav", "대화 병합 스테레오 음성 <b>키.merge.wav</b> (L=고객 rx, R=상담사 tx)"),
+        ("merge_txt", "병합 음성인식 Text", "대화록 <b>키.merge.stt.txt</b>, 단어·화자·병합 시각·보정값 <b>키.merge.stt.json</b>"),
     ]
 
     def __init__(self, folders, parent=None):
@@ -76,12 +78,14 @@ class FolderDialog(QDialog):
         g.addWidget(self._browse(self.src), 0, 2)
         g.addWidget(self.src_hint, 1, 1, 1, 2)
         self.edits = {}
+        self.hints = {}
         row = 2
         for key, label, hint in self.ROWS:
             e = QLineEdit(getattr(folders, key))
             self.edits[key] = e
             h = QLabel(hint)
             h.setObjectName("hint")
+            self.hints[key] = (h, hint)
             g.addWidget(QLabel(label), row, 0)
             g.addWidget(e, row, 1)
             g.addWidget(self._browse(e), row, 2)
@@ -130,6 +134,10 @@ class FolderDialog(QDialog):
         for e in self.edits.values():
             if e.property("error"):
                 _set_prop(e, "error", False)
+        for h, text in self.hints.values():
+            if h.property("error"):
+                _set_prop(h, "error", False)
+                h.setText(text)
 
     def folders(self):
         return Folders(src=self.src.text().strip().rstrip("\\/"), **{k: self.edits[k].text().strip() for k in FOLDER_KEYS})
@@ -151,6 +159,17 @@ class FolderDialog(QDialog):
             for k in clash:
                 _set_prop(self.edits[k], "error", True)
             self.edits[clash[1]].setFocus()
+            return
+        merged = paths.merge_folder_conflicts(f)
+        if merged:  # 병합 폴더 ↔ 사용자·자동 분할 폴더 겹침 (FR-02)
+            self._show_error(None)
+            for m, o in merged:
+                _set_prop(self.edits[m], "error", True)
+                _set_prop(self.edits[o], "error", True)
+            h = self.hints["merge_txt"][0]
+            h.setText(paths.MERGE_CONFLICT_MESSAGE)
+            _set_prop(h, "error", True)
+            self.edits[merged[0][0]].setFocus()
             return
         super().accept()
 
@@ -264,7 +283,17 @@ SHORTCUTS = [
     ("Ctrl+A", "전체 선택"), ("Ctrl+Enter", "학습용 파일 생성하기"), ("F5 / Shift+F5", "원본 음성인식 / 선택 구간만 인식"), ("Ctrl+F5", "학습용 파일 다시 인식"),
     ("Ctrl+S", "편집 중인 텍스트 저장"), ("PgUp / PgDn", "이전 / 다음 파일"), ("Shift+↑ / ↓", "확대 / 축소"),
     ("Shift+S / Shift+A", "구간 맞춤 / 전체 보기"), ("Ctrl+↑ / ↓", "세로 확대 / 축소"), ("Del", "선택한 학습용 파일 쌍 삭제"),
-    ("F6", "자동분할생성 창 열기"), ("Ctrl+Shift+↑ / ↓", "자동 분할 구간을 앞 / 뒤 구간과 합치기"), ("Ctrl+L", "파일 목록"), ("Ctrl+O", "저장 폴더 설정"), ("F1", "단축키 안내"),
+    ("F6", "자동분할생성 창 열기"), ("Ctrl+Shift+↑ / ↓", "자동 분할 구간을 앞 / 뒤 구간과 합치기"), ("F7", "대화 병합 창 열기"),
+    ("Ctrl+L", "파일 목록"), ("Ctrl+O", "저장 폴더 설정"), ("F1", "단축키 안내"),
+]
+
+# 대화 병합 창 안의 단축키 (화면설계서 8.7, FR-21)
+MERGE_SHORTCUTS = [
+    ("F5", "대화병합 실행 (처리 중에는 인식 중지)"), ("Ctrl+F5", "다시 인식"), ("Ctrl+Shift+F5", "전체 쌍 일괄 처리"),
+    ("Ctrl+S", "대화록 저장"), ("Space", "재생 / 일시정지"), ("Ctrl+1 / 2 / 3", "재생 대상: 양쪽 / 고객만 / 상담사만"),
+    ("← →  (Shift)", "재생 위치 0.1초 이동 (1초)"), ("Shift+↑ / ↓", "두 파형 함께 확대 / 축소"), ("Shift+A", "전체 보기"),
+    ("Shift+S", "고른 발화 맞춤"), ("Ctrl+↑ / ↓", "두 파형 세로 확대 / 축소"), ("PgUp / PgDn", "이전 / 다음 쌍"),
+    ("Ctrl+Tab / Ctrl+Shift+Tab", "결과 탭 다음 / 이전"), ("Esc", "창 닫기"), ("F1", "단축키 안내"),
 ]
 
 
@@ -272,14 +301,15 @@ class HelpDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("단축키 안내")
-        self.resize(460, 640)
-        t = QTableWidget(len(SHORTCUTS), 2)
+        self.resize(560, 720)
+        rows = SHORTCUTS + [("", "")] + [("[대화 병합] " + k, d) for k, d in MERGE_SHORTCUTS]
+        t = QTableWidget(len(rows), 2)
         t.setHorizontalHeaderLabels(["키", "동작"])
         t.verticalHeader().hide()
         t.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         t.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        t.setColumnWidth(0, 170)
-        for i, (k, d) in enumerate(SHORTCUTS):
+        t.setColumnWidth(0, 250)
+        for i, (k, d) in enumerate(rows):
             t.setItem(i, 0, QTableWidgetItem(k))
             t.setItem(i, 1, QTableWidgetItem(d))
         close = QPushButton("닫기")
