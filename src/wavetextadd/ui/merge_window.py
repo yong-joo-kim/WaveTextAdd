@@ -1455,7 +1455,7 @@ class MergeWindow(QDialog):
                     self._item_text(i)
             self._filter()
         stage, side = info["stage"], info["side"]
-        no = STEP_NO.get(side) or (1 if stage.startswith("병합") else 4)
+        no = STEP_NO.get(side) or (4 if stage.startswith("대화록") else 1)
         pct = int(round(info["ratio"] * 100))
         # "3/4"가 쌍 개수로 읽히지 않게 단계임을 밝히고, 일괄 처리면 몇 번째 쌍인지 앞에 붙인다.
         # 음성을 다 보낸 뒤(100%)에도 서버가 결과를 줄 때까지 시간이 걸리므로 기다리는 중임을 보인다.

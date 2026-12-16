@@ -719,3 +719,17 @@ def test_progress_label_shows_step_pair_and_waiting(mw, qtbot, monkeypatch):
     d.stop_job()
     qtbot.waitUntil(lambda: d.job is None, timeout=2000)
     assert d.lbl_step.text() == ""
+
+
+def test_first_stage_label_single_vs_rerecognize(mw, qtbot):
+    """1단계 이름: [대화병합 실행]은 '병합 음성 저장', [다시 인식]은 병합 음성을 쓰지 않으므로 '음성 준비'."""
+    d = open_merge(mw, qtbot)
+    pick(d, "k1")
+    seen = []
+    d.lbl_step.setText = lambda t, f=d.lbl_step.setText: (seen.append(t), f(t))[1]
+    run(d, qtbot)
+    assert "단계 1/4 · 병합 음성 저장" in seen
+    seen.clear()
+    d.rerecognize()
+    qtbot.waitUntil(lambda: d.job is None, timeout=8000)
+    assert "단계 1/4 · 음성 준비" in seen and not any("병합 음성 저장" in t for t in seen)

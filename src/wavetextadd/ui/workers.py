@@ -212,14 +212,19 @@ class MergeJob(QObject):
             if task.write_wav:
                 paths.clear_merge_result(self.folders, task.entry.key, task.offset_ms)
         except OSError as ex:
-            self._emit("병합 음성 저장")
+            self._emit(self._first_stage(task))
             self._fail(f"이전 대화록을 지우지 못했습니다: {ex}")
             return
-        self._emit("병합 음성 저장")
+        self._emit(self._first_stage(task))
         w = TaskWorker(partial(prepare_pair, self.folders, task, self.stop_event), self.parent())
         w.result.connect(self._on_prepared)
         self._track(w)
         w.start()
+
+    @staticmethod
+    def _first_stage(task):
+        """1단계 이름: [다시 인식]은 병합 음성을 다시 쓰지 않고 두 파일을 읽어 준비만 한다."""
+        return "병합 음성 저장" if task.write_wav else "음성 준비"
 
     def _fail(self, reason):
         key = self.tasks[self.i].entry.key
