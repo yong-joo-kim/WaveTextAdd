@@ -5,6 +5,8 @@
 - 사용자 분할 음성인식 Text: {원본이름}.stt-N.txt   (미지정 시 원본\\manual-part-stt)
 - 자동 분할 음성 Wav:        {원본이름}.part-N.wav  (미지정 시 원본\\auto-part-wav)
 - 자동 분할 음성인식 Text:   {원본이름}.stt-N.txt   (미지정 시 원본\\auto-part-stt)
+- 병합 음성 Wav:             {키}.merge.wav         (미지정 시 원본\\merge-wav)  — 대화 병합 (FR-35)
+- 병합 음성인식 Text:        {키}.merge.stt.txt·.merge.stt.json (미지정 시 원본\\merge-stt) — 대화 병합 (FR-39)
 """
 import json
 import os
@@ -15,8 +17,10 @@ from pathlib import Path
 
 PART_WAV_RE = re.compile(r"^(?P<base>.+)\.part-(?P<n>\d+)\.wav$", re.IGNORECASE)
 PART_TXT_RE = re.compile(r"^(?P<base>.+)\.stt-(?P<n>\d+)\.txt$", re.IGNORECASE)
+MERGE_WAV_RE = re.compile(r"^(?P<key>.+)\.merge\.wav$", re.IGNORECASE)
 DEFAULT_SUBDIRS = {"full": "full-stt", "wav": "manual-part-wav", "part_txt": "manual-part-stt",
-                   "auto_wav": "auto-part-wav", "auto_txt": "auto-part-stt"}
+                   "auto_wav": "auto-part-wav", "auto_txt": "auto-part-stt",
+                   "merge_wav": "merge-wav", "merge_txt": "merge-stt"}
 FOLDER_KEYS = tuple(DEFAULT_SUBDIRS)
 
 
@@ -28,6 +32,8 @@ class Folders:
     part_txt: str = ""  # 사용자 분할 음성인식 Text 폴더
     auto_wav: str = ""  # 자동 분할 음성 Wav 폴더
     auto_txt: str = ""  # 자동 분할 음성인식 Text 폴더
+    merge_wav: str = ""  # 병합 음성 Wav 폴더 (v0.2.0)
+    merge_txt: str = ""  # 병합 음성인식 Text 폴더 (v0.2.0)
 
     def resolve(self, key):
         """지정했으면 그 폴더, 비었으면 원본 아래 기본 폴더."""
@@ -58,6 +64,14 @@ class Folders:
     def auto_txt_dir(self):
         return self.resolve("auto_txt")
 
+    @property
+    def merge_wav_dir(self):
+        return self.resolve("merge_wav")
+
+    @property
+    def merge_txt_dir(self):
+        return self.resolve("merge_txt")
+
     @classmethod
     def from_dict(cls, d):
         """설정 파일의 folders 값으로 만든다. 모르는 키나 문자열이 아닌 값은 무시한다(다른 버전 설정으로도 시작, V3-3)."""
@@ -67,18 +81,22 @@ class Folders:
 
 
 FOLDER_LABELS = {"full": "원본 음성인식 Text", "wav": "사용자 분할 음성 Wav", "part_txt": "사용자 분할 음성인식 Text",
-                 "auto_wav": "자동 분할 음성 Wav", "auto_txt": "자동 분할 음성인식 Text"}
+                 "auto_wav": "자동 분할 음성 Wav", "auto_txt": "자동 분할 음성인식 Text",
+                 "merge_wav": "병합 음성 Wav", "merge_txt": "병합 음성인식 Text"}
+MERGE_CONFLICT_MESSAGE = "병합 폴더는 사용자 분할·자동 분할 폴더와 같은 폴더로 지정할 수 없습니다. 빨간 칸을 고치세요."
+
+
+def _norm(p):
+    return os.path.normcase(os.path.abspath(str(p)))
 
 
 def folder_conflict(folders):
     """사용자 분할 폴더와 자동 분할 폴더가 겹치면 (사용자 키, 자동 키), 아니면 None.
     같은 폴더를 쓰면 번호가 겹쳐 자동분할 저장이 사용자 쌍을 덮어쓰거나 지운다(V3-2)."""
-    def norm(p):
-        return os.path.normcase(os.path.abspath(str(p)))
     try:
         for m in ("wav", "part_txt"):
             for a in ("auto_wav", "auto_txt"):
-                if norm(folders.resolve(m)) == norm(folders.resolve(a)):
+                if _norm(folders.resolve(m)) == _norm(folders.resolve(a)):
                     return m, a
     except ValueError:  # 원본 음성 폴더가 없으면 비교할 수 없다
         pass
@@ -91,6 +109,28 @@ def folder_conflict_message(folders):
         return None
     return (f"'{FOLDER_LABELS[c[0]]}'와 '{FOLDER_LABELS[c[1]]}' 폴더가 같습니다. "
             "사용자 분할과 자동 분할은 서로 다른 폴더를 쓰세요.")
+
+
+def merge_folder_conflicts(folders):
+    """병합 폴더(Wav·Text)가 사용자·자동 분할 폴더와 겹치는 (병합 키, 분할 키) 목록 (FR-02).
+    비워 둔 칸은 기본 폴더로 계산하고 대소문자는 무시한다. 원본 음성 폴더가 없으면 빈 목록."""
+    out = []
+    try:
+        for m in ("merge_wav", "merge_txt"):
+            for o in ("wav", "part_txt", "auto_wav", "auto_txt"):
+                if _norm(folders.resolve(m)) == _norm(folders.resolve(o)):
+                    out.append((m, o))
+    except ValueError:
+        pass
+    return out
+
+
+def merge_conflict_message(folders):
+    c = merge_folder_conflicts(folders)
+    if not c:
+        return None
+    names = ", ".join(f"'{FOLDER_LABELS[m]}' = '{FOLDER_LABELS[o]}'" for m, o in c)
+    return f"{MERGE_CONFLICT_MESSAGE} ({names})"
 
 
 def full_stt_path(folders, base):
@@ -195,11 +235,12 @@ def next_number(folders, base):
 
 
 def list_sources(src):
-    """원본 폴더의 .wav (분할 파일 제외), 이름순."""
+    """원본 폴더의 .wav (분할 파일·병합 파일 제외), 이름순 (FR-03, FR-46)."""
     src = Path(src)
     if not src.is_dir():
         return []
-    files = [p for p in src.iterdir() if p.is_file() and p.suffix.lower() == ".wav" and not PART_WAV_RE.match(p.name)]
+    files = [p for p in src.iterdir() if p.is_file() and p.suffix.lower() == ".wav"
+             and not PART_WAV_RE.match(p.name) and not MERGE_WAV_RE.match(p.name)]
     return sorted(files, key=lambda p: p.name.lower())
 
 
@@ -257,3 +298,109 @@ def write_text_new(path, text):
         return True
     except FileExistsError:
         return False
+
+
+def write_text_atomic(path, text):
+    """UTF-8(BOM 없음)로 임시 파일에 다 쓴 뒤 바꾼다. 쓰다가 멈추거나 실패해도 쓰다 만 파일이 남지 않는다 (NFR-08, NFR-09)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{threading.get_ident()}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8", newline="\n")
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+# ================= 대화 병합 (v0.2.0, FR-35·FR-36·FR-39) =================
+def merge_wav_path(folders, key):
+    return folders.merge_wav_dir / f"{key}.merge.wav"
+
+
+def merge_txt_path(folders, key):
+    return folders.merge_txt_dir / f"{key}.merge.stt.txt"
+
+
+def merge_json_path(folders, key):
+    return folders.merge_txt_dir / f"{key}.merge.stt.json"
+
+
+def clear_merge_result(folders, key, offset_ms):
+    """병합 Wav를 다시 쓰는 쌍 처리를 시작할 때: 대화록(.merge.stt.txt)은 지우고, 기록(.merge.stt.json)은
+    이번에 적용하는 보정값만 담은 기록(단어·발화 없음)으로 바꿔 쓴다 (FR-45, DM-1, ND-1).
+    세 파일이 다 있지 않으므로 중지·실패하면 ○ 미처리가 되고, 사용자가 맞춘 보정값은 남는다(FR-34)."""
+    merge_txt_path(folders, key).unlink(missing_ok=True)
+    write_text_atomic(merge_json_path(folders, key), json.dumps(
+        {"version": 1, "offset_ms": int(offset_ms), "pending": True, "words": [], "utterances": []}, ensure_ascii=False, indent=1))
+
+
+def merge_done(folders, key):
+    """병합 완료: {키}.merge.wav · .merge.stt.txt · .merge.stt.json 세 파일이 모두 있다 (FR-39)."""
+    return all(p.is_file() for p in (merge_wav_path(folders, key), merge_txt_path(folders, key), merge_json_path(folders, key)))
+
+
+def merge_done_keys(folders):
+    """병합 완료한 키(소문자) 집합. 두 폴더를 한 번씩만 훑는다 (NFR-03)."""
+    def names(d):
+        try:
+            return {p.name.lower() for p in Path(d).iterdir()} if Path(d).is_dir() else set()
+        except OSError:
+            return set()
+    try:
+        wav_names, txt_names = names(folders.merge_wav_dir), names(folders.merge_txt_dir)
+    except ValueError:
+        return set()
+    out = set()
+    for n in wav_names:
+        if n.endswith(".merge.wav"):
+            k = n[: -len(".merge.wav")]
+            if f"{k}.merge.stt.txt" in txt_names and f"{k}.merge.stt.json" in txt_names:
+                out.add(k)
+    return out
+
+
+def load_merge_record(folders, key):
+    """{키}.merge.stt.json 기록. 없거나 깨졌으면 None."""
+    try:
+        m = json.loads(Path(merge_json_path(folders, key)).read_text(encoding="utf-8"))
+        return m if isinstance(m, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def merge_offset(folders, key):
+    """기록된 상담사 시작 보정(ms). 기록이 없으면 0 (FR-34)."""
+    m = load_merge_record(folders, key)
+    try:
+        return int((m or {}).get("offset_ms", 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def channel_result(folders, stem):
+    """채널 인식 결과 상태 (FR-36): ("words", 단어 목록) 단어 시간 있음 → 다시 인식하지 않는다,
+    ("nowords", None) 문장(.stt.txt)은 있으나 단어 시간이 없음, ("none", None) 결과 없음."""
+    txt = full_stt_path(folders, stem)
+    raw = None
+    try:
+        raw = json.loads(Path(meta_path(folders, stem)).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    words = raw.get("words") if isinstance(raw, dict) else None
+    if isinstance(words, list) and words:
+        return "words", words
+    text = read_text(txt)
+    if text is None:
+        return "none", None
+    if isinstance(words, list) and not text.strip():  # 단어도 문장도 없는 인식 결과(무음 채널)
+        return "words", []
+    return "nowords", None
+
+
+def save_channel_result(folders, stem, text, words):
+    """채널 인식 결과를 메인 창 ②와 같은 파일에 저장한다. 기존 분할 구간 기록(parts)은 유지한다 (FR-09, FR-36)."""
+    meta = load_meta(folders, stem)
+    meta["words"] = list(words)
+    write_text_atomic(meta_path(folders, stem), json.dumps(meta, ensure_ascii=False, indent=1))
+    write_text_atomic(full_stt_path(folders, stem), (text or "").strip())

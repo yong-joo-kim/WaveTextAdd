@@ -3,6 +3,7 @@
 샘플은 float32 배열 (프레임 수, 채널 수), 범위 [-1, 1)로 다룬다.
 """
 import os
+import threading
 import wave
 from dataclasses import dataclass
 from pathlib import Path
@@ -47,10 +48,13 @@ class Audio:
         return self.samples.mean(axis=1) if self.samples.shape[1] > 1 else self.samples[:, 0]
 
 
+_BAD_WAV = (wave.Error, EOFError, RuntimeError, ValueError)  # 깨진 RIFF 청크 크기 등은 RuntimeError가 난다 (dm-8)
+
+
 def _open(path):
     try:
         return wave.open(str(path), "rb")
-    except (wave.Error, EOFError) as e:
+    except _BAD_WAV as e:
         raise UnsupportedWav(f"PCM WAV가 아닙니다: {e}") from e
 
 
@@ -97,31 +101,50 @@ def _encode(x, sampwidth):
 
 def read(path):
     info = read_info(path)
-    with _open(path) as w:
-        raw = w.readframes(info.frames)
+    try:
+        with _open(path) as w:
+            raw = w.readframes(info.frames)
+    except _BAD_WAV as e:
+        raise UnsupportedWav(f"PCM WAV가 아닙니다: {e}") from e
     data = _decode(raw, info.sampwidth)
     frames = len(data) // info.channels
     samples = data[: frames * info.channels].reshape(frames, info.channels)
     return Audio(np.ascontiguousarray(samples, dtype=np.float32), WavInfo(info.rate, info.channels, info.sampwidth, frames))
 
 
-def write(path, samples, rate, sampwidth, replace=False):
+class WriteAborted(Exception):
+    """교체 직전에 중지되어 임시 파일을 지우고 기존 파일을 그대로 두었다."""
+
+
+def write(path, samples, rate, sampwidth, replace=False, abort=None):
     """samples (frames, channels)를 원본과 같은 형식으로 저장한다. 같은 이름 파일이 있으면 FileExistsError.
-    replace=True면 다 쓴 뒤 기존 파일과 바꾼다(쓰다가 실패해도 기존 파일은 남는다)."""
+    replace=True면 다 쓴 뒤 기존 파일과 바꾼다(쓰다가 실패해도 기존 파일은 남는다).
+    abort: 교체 직전에 부르는 함수. 참이면 임시 파일을 지우고 WriteAborted (중지 뒤 교체 금지, dm-5)."""
     path = Path(path)
     if samples.ndim == 1:
         samples = samples[:, None]
     if path.exists() and not replace:
         raise FileExistsError(str(path))
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    with wave.open(str(tmp), "wb") as w:
-        w.setnchannels(samples.shape[1])
-        w.setsampwidth(sampwidth)
-        w.setframerate(rate)
-        w.writeframes(_encode(samples.reshape(-1), sampwidth))
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")  # 쓰는 스레드마다 다른 임시 파일 (dm-5)
+    try:
+        with wave.open(str(tmp), "wb") as w:
+            w.setnchannels(samples.shape[1])
+            w.setsampwidth(sampwidth)
+            w.setframerate(rate)
+            w.writeframes(_encode(samples.reshape(-1), sampwidth))
+    except BaseException:  # 쓰다 실패하면 임시 파일을 남기지 않는다 (NFR-09)
+        tmp.unlink(missing_ok=True)
+        raise
+    if abort is not None and abort():
+        tmp.unlink(missing_ok=True)
+        raise WriteAborted(str(path))
     if replace:
-        os.replace(tmp, path)
+        try:
+            os.replace(tmp, path)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
         return
     try:
         tmp.rename(path)  # 이미 있으면 Windows에서 실패 → 덮어쓰지 않음 (FR-12)

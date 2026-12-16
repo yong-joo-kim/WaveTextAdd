@@ -26,7 +26,8 @@ DEFAULT = {
     "model": DEFAULT_MODEL,
     "stt": {"server": dict(DEFAULT_SERVER), "api_key": "", "realtime_pacing": False},
     "nr_level": 2,        # 노이즈 제거: 0 사용 안 함, 1 약, 2 중, 3 강
-    "folders": {"src": "", "full": "", "wav": "", "part_txt": "", "auto_wav": "", "auto_txt": ""},
+    # 저장 폴더 7곳(v0.2.0에 병합 폴더 2곳 추가). 두 병합 항목이 없는 예전 설정은 비워 둔 것(기본 폴더)으로 읽는다
+    "folders": {"src": "", "full": "", "wav": "", "part_txt": "", "auto_wav": "", "auto_txt": "", "merge_wav": "", "merge_txt": ""},
 }
 
 # ZIEUM 스트리밍 음성인식 요청에 쓰는 고정 항목
