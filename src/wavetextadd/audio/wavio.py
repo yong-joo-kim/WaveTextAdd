@@ -4,6 +4,7 @@
 """
 import os
 import threading
+import time
 import wave
 from dataclasses import dataclass
 from pathlib import Path
@@ -116,6 +117,25 @@ class WriteAborted(Exception):
     """교체 직전에 중지되어 임시 파일을 지우고 기존 파일을 그대로 두었다."""
 
 
+REPLACE_WAIT = 2.0  # 교체 재시도 최대 대기(초)
+
+
+def replace_file(src, dst):
+    """os.replace. 방금 쓴 기존 파일을 백신(실시간 검사) 등이 잠깐 열고 있으면 Windows에서
+    PermissionError(WinError 5·32)가 나므로, REPLACE_WAIT초 동안 짧게 쉬며 다시 시도한다 (NFR-09)."""
+    deadline = time.monotonic() + REPLACE_WAIT
+    delay = 0.01
+    while True:
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if time.monotonic() + delay > deadline:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2, 0.2)
+
+
 def write(path, samples, rate, sampwidth, replace=False, abort=None):
     """samples (frames, channels)를 원본과 같은 형식으로 저장한다. 같은 이름 파일이 있으면 FileExistsError.
     replace=True면 다 쓴 뒤 기존 파일과 바꾼다(쓰다가 실패해도 기존 파일은 남는다).
@@ -141,7 +161,7 @@ def write(path, samples, rate, sampwidth, replace=False, abort=None):
         raise WriteAborted(str(path))
     if replace:
         try:
-            os.replace(tmp, path)
+            replace_file(tmp, path)
         except BaseException:
             tmp.unlink(missing_ok=True)
             raise

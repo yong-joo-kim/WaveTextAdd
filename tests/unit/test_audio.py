@@ -25,6 +25,36 @@ def test_write_never_overwrites(tmp_path):
         wavio.write(p, synth_speech(0.2), 8000, 2)
 
 
+def test_replace_retries_while_file_locked(tmp_path, monkeypatch):
+    """방금 쓴 기존 파일을 백신이 잠깐 열고 있어 교체가 PermissionError로 실패해도 다시 시도해 바꾼다."""
+    p = tmp_path / "a.wav"
+    wavio.write(p, synth_speech(0.2), 8000, 2)
+    real, fails = wavio.os.replace, [2]
+
+    def locked(src, dst):
+        if fails[0]:
+            fails[0] -= 1
+            raise PermissionError(13, "액세스가 거부되었습니다")
+        real(src, dst)
+    monkeypatch.setattr(wavio.os, "replace", locked)
+    wavio.write(p, synth_speech(0.5), 8000, 2, replace=True)
+    assert fails[0] == 0 and wavio.read_info(p).frames == 4000
+    assert [q.name for q in tmp_path.iterdir()] == ["a.wav"]
+
+
+def test_replace_gives_up_after_wait_and_keeps_old_file(tmp_path, monkeypatch):
+    p = tmp_path / "a.wav"
+    wavio.write(p, synth_speech(0.2), 8000, 2)
+
+    def locked(src, dst):
+        raise PermissionError(13, "액세스가 거부되었습니다")
+    monkeypatch.setattr(wavio.os, "replace", locked)
+    monkeypatch.setattr(wavio, "REPLACE_WAIT", 0.05)
+    with pytest.raises(PermissionError):
+        wavio.write(p, synth_speech(0.5), 8000, 2, replace=True)
+    assert wavio.read_info(p).frames == 1600 and [q.name for q in tmp_path.iterdir()] == ["a.wav"]
+
+
 def test_write_replace_overwrites_only_when_asked(tmp_path):
     p = tmp_path / "a.wav"
     wavio.write(p, synth_speech(0.2), 8000, 2)

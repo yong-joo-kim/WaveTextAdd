@@ -15,6 +15,8 @@ import threading
 from dataclasses import dataclass, fields
 from pathlib import Path
 
+from wavetextadd.audio.wavio import replace_file  # 백신 검사로 잠깐 잠긴 파일 교체 재시도
+
 PART_WAV_RE = re.compile(r"^(?P<base>.+)\.part-(?P<n>\d+)\.wav$", re.IGNORECASE)
 PART_TXT_RE = re.compile(r"^(?P<base>.+)\.stt-(?P<n>\d+)\.txt$", re.IGNORECASE)
 MERGE_WAV_RE = re.compile(r"^(?P<key>.+)\.merge\.wav$", re.IGNORECASE)
@@ -177,7 +179,7 @@ def save_split(folders, base, data):
     path = split_path(folders, base)
     tmp = path.with_name(f"{path.name}.{threading.get_ident()}.tmp")  # 쓰는 스레드마다 다른 임시 파일
     write_text(tmp, json.dumps({"version": 1, **data}, ensure_ascii=False, indent=1))
-    os.replace(tmp, path)
+    replace_file(tmp, path)
 
 
 def auto_wav_path(folders, base, n):
@@ -307,7 +309,7 @@ def write_text_atomic(path, text):
     tmp = path.with_name(f"{path.name}.{threading.get_ident()}.tmp")
     try:
         tmp.write_text(text, encoding="utf-8", newline="\n")
-        os.replace(tmp, path)
+        replace_file(tmp, path)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
