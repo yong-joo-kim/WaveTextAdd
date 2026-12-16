@@ -696,3 +696,26 @@ def test_nfr07_minimum_widths(mw, qtbot):
     d = open_merge(mw, qtbot)
     assert d.minimumSizeHint().width() <= 1200
     assert mw.minimumSizeHint().width() <= 1440
+
+
+def test_progress_label_shows_step_pair_and_waiting(mw, qtbot, monkeypatch):
+    """바닥 진행 글자: '단계 n/4'로 단계임을 밝히고, 일괄 처리면 '[n/N쌍]'을 붙이며, 전송 100% 뒤에는 결과 대기를 보인다.
+    새 작업을 시작하면 지난 작업의 완료 메시지를 처리 중 안내로 바꾼다."""
+    d = open_merge(mw, qtbot)
+    pick(d, "k1")
+    run(d, qtbot)
+    assert "대화 병합 완료" in d.msg.text() and d.lbl_step.text() == ""
+    mw.stt_factory = SlowWorker
+    paths.full_stt_path(mw.folders, "k2_rx").unlink(missing_ok=True)
+    monkeypatch.setattr(d, "choose_batch_mode", lambda *a: "todo")
+    d.start_batch()
+    qtbot.waitUntil(lambda: any(isinstance(w, SlowWorker) for w in FakeWorker.calls), timeout=5000)
+    assert "일괄 처리 중" in d.msg.text() and "완료" not in d.msg.text()
+    assert d.lbl_step.text() == "[1/1쌍] 단계 2/4 · 고객(rx) 인식 0%"
+    w = [w for w in FakeWorker.calls if isinstance(w, SlowWorker)][-1]
+    w.progressed.emit(w, 1.0)
+    qtbot.waitUntil(lambda: "결과 기다리는 중" in d.lbl_step.text(), timeout=1000)
+    assert d.lbl_step.text() == "[1/1쌍] 단계 2/4 · 고객(rx) 인식 · 음성 전송 완료, 결과 기다리는 중"
+    d.stop_job()
+    qtbot.waitUntil(lambda: d.job is None, timeout=2000)
+    assert d.lbl_step.text() == ""

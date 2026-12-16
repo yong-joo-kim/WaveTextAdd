@@ -1435,6 +1435,9 @@ class MergeWindow(QDialog):
             self.lbl_batch_n.setText(f"전체 0 / {len(tasks)}쌍")
             self.batch_prog.setValue(0)
         self._update_controls()
+        # 지난 작업의 "완료" 메시지가 새 작업 중에 남아 끝난 것처럼 보이지 않게 바꾼다
+        self.message("일괄 처리 중 · [■ 중지]로 멈출 수 있습니다" if kind == "batch"
+                     else "처리 중 · [■ 인식 중지]로 멈출 수 있습니다")
         job.start()
 
     def stop_job(self):
@@ -1454,7 +1457,13 @@ class MergeWindow(QDialog):
         stage, side = info["stage"], info["side"]
         no = STEP_NO.get(side) or (1 if stage.startswith("병합") else 4)
         pct = int(round(info["ratio"] * 100))
-        step = f"{no}/4 {stage}" + (f" {pct}%" if side and "재사용" not in stage else "")
+        # "3/4"가 쌍 개수로 읽히지 않게 단계임을 밝히고, 일괄 처리면 몇 번째 쌍인지 앞에 붙인다.
+        # 음성을 다 보낸 뒤(100%)에도 서버가 결과를 줄 때까지 시간이 걸리므로 기다리는 중임을 보인다.
+        step = f"단계 {no}/4 · {stage}"
+        if side and "재사용" not in stage:
+            step += " · 음성 전송 완료, 결과 기다리는 중" if pct >= 100 else f" {pct}%"
+        if self.job_kind == "batch":
+            step = f"[{info['index']}/{info['total']}쌍] " + step
         self.lbl_step.setText(step)
         self.prog.setValue(int(((no - 1) + (info["ratio"] if side else 0)) / 4 * 1000))
         if self.job_kind == "batch":
