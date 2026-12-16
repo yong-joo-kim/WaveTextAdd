@@ -29,12 +29,13 @@ WAVE = {
 SPEAKER_COLOR = {"rx": C["primary-50"], "tx": C["gray-70"]}
 SPEAKER_TEXT = {"rx": C["primary-60"], "tx": C["gray-90"]}
 
-FONT_FAMILIES = ["Pretendard GOV", "Pretendard", "Malgun Gothic"]
+# 화면 글꼴은 맑은 고딕(윈도우 기본 한글 글꼴)으로 고정한다 (OI-03, 2026-12-16 사용자 결정)
+FONT_FAMILIES = ["Malgun Gothic"]
 MONO_FAMILIES = ["D2Coding", "Consolas"]
 
 
 def load_fonts():
-    """assets/fonts의 서체 파일(Pretendard GOV 등)을 등록하고 사용할 글꼴 이름을 돌려준다 (OI-03)."""
+    """assets/fonts의 서체 파일(고정폭 글꼴 등)을 등록하고 사용할 화면·고정폭 글꼴 이름을 돌려준다 (OI-03)."""
     for d in (app_root() / "assets" / "fonts", Path(__file__).resolve().parents[1] / "assets" / "fonts"):
         if d.is_dir():
             for f in list(d.glob("*.otf")) + list(d.glob("*.ttf")):

@@ -1,8 +1,17 @@
 """시험용 음성은 코드로 합성한다 (현장 녹취는 저장소에 넣지 않음)."""
+import os
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 from wavetextadd.audio import wavio
+
+# 화면 시험도 실제 화면과 같은 맑은 고딕으로 잰다(OI-03). 오프스크린 플랫폼은 기본으로 글꼴을 찾지 못하므로
+# QApplication이 만들어지기 전에 윈도우 글꼴 폴더를 지정한다. 이미 지정했으면 그 값을 따른다.
+_WIN_FONTS = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+if (_WIN_FONTS / "malgun.ttf").is_file():
+    os.environ.setdefault("QT_QPA_FONTDIR", str(_WIN_FONTS))
 
 
 def synth_speech(dur=6.0, rate=8000, channels=1, noise=0.01, seed=0):
