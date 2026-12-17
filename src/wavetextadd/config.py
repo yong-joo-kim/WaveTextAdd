@@ -21,13 +21,18 @@ CONFIG_PATH = app_root() / "config.local.json"
 # 음성인식 서버 기본값 (서버 주소와 API 키는 기본값 없이 처음 한 번 입력한다)
 DEFAULT_SERVER = {"scheme": "ws", "host": "", "port": 8081}  # 서버 주소는 PC마다 [음성인식 서버 설정]에서 입력
 DEFAULT_MODEL = "model_v2"
+# 대화 병합 옵션 기본값: 병합 Wav 생성·모노 (FR-47), 상담사 파일 tx (FR-48)
+DEFAULT_MERGE = {"make_wav": True, "wav_channels": "mono", "agent_side": "tx"}
 
 DEFAULT = {
     "model": DEFAULT_MODEL,
     "stt": {"server": dict(DEFAULT_SERVER), "api_key": "", "realtime_pacing": False},
     "nr_level": 2,        # 노이즈 제거: 0 사용 안 함, 1 약, 2 중, 3 강
     # 저장 폴더 7곳(v0.2.0에 병합 폴더 2곳 추가). 두 병합 항목이 없는 예전 설정은 비워 둔 것(기본 폴더)으로 읽는다
-    "folders": {"src": "", "full": "", "wav": "", "part_txt": "", "auto_wav": "", "auto_txt": "", "merge_wav": "", "merge_txt": ""},
+    "folders": {"src": "", "full": "", "wav": "", "part_txt": "", "auto_wav": "", "auto_txt": "", "merge_wav": "", "merge_txt": "", "codec_wav": ""},
+    # 대화 병합 창 도구 모음의 옵션 (v0.3.0): 병합 Wav 생성 여부·채널 "mono"(기본) / "stereo" (FR-47),
+    # 상담사 파일 "tx"(기본, rx = 고객) / "rx"(tx = 고객) (FR-48)
+    "merge": dict(DEFAULT_MERGE),
 }
 
 # ZIEUM 스트리밍 음성인식 요청에 쓰는 고정 항목
@@ -63,7 +68,20 @@ def load(path=None):
         except (ValueError, OSError):
             pass  # 깨진 설정은 기본값으로 시작
     cfg.pop("cer_config", None)  # 예전 버전 설정 항목 정리
+    cfg["merge"] = merge_options(cfg)
     return cfg
+
+
+def merge_options(cfg):
+    """대화 병합 옵션을 정리한 새 dict (FR-47, FR-48). 없거나 잘못된 값은 기본값(생성·모노·상담사 tx)."""
+    m = cfg.get("merge")
+    m = m if isinstance(m, dict) else {}
+    make = m.get("make_wav")
+    ch = m.get("wav_channels")
+    side = m.get("agent_side")
+    return {"make_wav": make if isinstance(make, bool) else DEFAULT_MERGE["make_wav"],
+            "wav_channels": ch if ch in ("mono", "stereo") else DEFAULT_MERGE["wav_channels"],
+            "agent_side": side if side in ("tx", "rx") else DEFAULT_MERGE["agent_side"]}
 
 
 def save(cfg, path=None):

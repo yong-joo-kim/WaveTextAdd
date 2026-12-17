@@ -15,11 +15,11 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, Q
                                QSizePolicy, QSplitter, QStackedWidget, QTextEdit, QToolButton, QVBoxLayout, QWidget)
 
 from wavetextadd import __version__, config, paths
-from wavetextadd.audio import autosplit, convert, denoise, merge, segment, wavio
+from wavetextadd.audio import autosplit, convert, denoise, merge, segment, transcode, wavio
 from wavetextadd.audio.autosplit import Seg
 from wavetextadd.paths import Folders
 from wavetextadd.stt import client
-from wavetextadd.ui import merge_window
+from wavetextadd.ui import convert_window, merge_window
 from wavetextadd.ui.dialogs import FolderDialog, HelpDialog, SettingsDialog, pick_folder
 from wavetextadd.ui.player import Player
 from wavetextadd.ui.segments import SegmentTable, fmt_t
@@ -117,11 +117,12 @@ class Pair:
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, cfg, ui_font="Malgun Gothic", mono="Consolas", stt_factory=None):
+    def __init__(self, cfg, ui_font="Malgun Gothic", mono="Consolas", stt_factory=None, media_decode=None):
         super().__init__()
         self.cfg = cfg
         self.mono_family = mono
         self.stt_factory = stt_factory or SttWorker   # 시험에서 가짜 작업자 주입
+        self.media_decode = media_decode              # 음성 변환 디코더 (None이면 QAudioDecoder, 시험에서 가짜 주입)
         self.folders = Folders.from_dict(cfg.get("folders"))
         self.sources = []
         self.infos = {}
@@ -129,6 +130,7 @@ class MainWindow(QMainWindow):
         self.merge_keys = {}    # 짝 있는 rx/tx 경로(소문자) → 대화 병합 키 (FR-46)
         self.merge_done = set()  # 병합 완료한 키(소문자)
         self.merge_dlg = None   # 대화 병합 창 (처음 열 때 만든다)
+        self.convert_dlg = None  # 음성 변환 창 (처음 열 때 만든다, FR-49)
         self.cur = -1
         self.audio = None
         self.profile = None
@@ -268,6 +270,7 @@ class MainWindow(QMainWindow):
         self._act(m, "학습용 파일 다시 인식", self.run_out_stt, "Ctrl+F5")
         self.act_auto = self._act(mb, "자동분할생성(&A)", self.open_auto, "F6")  # 누르면 바로 창이 열린다
         self.act_merge = self._act(mb, "대화병합(&M)", self.open_merge, "F7")  # [자동분할생성] 바로 오른쪽 (FR-31)
+        self.act_convert = self._act(mb, "음성 변환(&C)", self.open_convert, "F8")  # mp3·m4a → 8kHz·16bit·모노 .wav (FR-49)
         m = mb.addMenu("설정(&O)")
         self._act(m, "음성인식 서버 설정…", self.open_settings)  # 저장 폴더 설정은 파일 메뉴에만 둔다
         m = mb.addMenu("도움말(&H)")
@@ -855,6 +858,22 @@ class MainWindow(QMainWindow):
         self.folders = folders
         self.cfg["folders"] = asdict(folders)
         self._save_cfg()
+        self._scan_sources(folders)
+        self.drawer_dir.setText(folders.src)
+        self._fill_list()
+        self.cur = -1
+        if not self.sources:
+            self._clear_file()
+            self.message(f"원본 음성 폴더에 .wav 파일이 없습니다: {folders.src}" + self._convert_hint(folders.src), error=True)
+            return
+        self.load_index(self._first_index(), ask=False)
+        if paths.folder_conflict(folders):  # 설정 파일로 겹친 폴더를 열면 바로 알린다 (V3R-2)
+            self.message(paths.folder_conflict_message(folders) + " 자동분할생성은 [저장 폴더]에서 바꾼 뒤 쓸 수 있습니다.", error=True)
+        elif paths.merge_folder_conflicts(folders):
+            self.message(paths.merge_conflict_message(folders) + " 대화 병합은 [저장 폴더]에서 바꾼 뒤 쓸 수 있습니다.", error=True)
+
+    def _scan_sources(self, folders):
+        """원본 폴더의 .wav 목록과 헤더 정보·생성 쌍 수·병합 표시를 다시 읽는다."""
         QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             self.sources = paths.list_sources(folders.src)
@@ -868,20 +887,17 @@ class MainWindow(QMainWindow):
             self._load_merge_marks()
         finally:
             QGuiApplication.restoreOverrideCursor()
-        self.drawer_dir.setText(folders.src)
-        self._fill_list()
-        self.cur = -1
-        if not self.sources:
-            self._clear_file()
-            self.message(f"원본 음성 폴더에 .wav 파일이 없습니다: {folders.src}", error=True)
-            return
+
+    def _first_index(self):
+        """처음 열 파일: 읽을 수 있는 파일 중 학습용 파일이 없는 첫 파일."""
         readable = [i for i, p in enumerate(self.sources) if isinstance(self.infos.get(p), wavio.WavInfo)]
-        first = next((i for i in readable if not self.counts.get(self.sources[i].stem.lower())), readable[0] if readable else 0)
-        self.load_index(first, ask=False)
-        if paths.folder_conflict(folders):  # 설정 파일로 겹친 폴더를 열면 바로 알린다 (V3R-2)
-            self.message(paths.folder_conflict_message(folders) + " 자동분할생성은 [저장 폴더]에서 바꾼 뒤 쓸 수 있습니다.", error=True)
-        elif paths.merge_folder_conflicts(folders):
-            self.message(paths.merge_conflict_message(folders) + " 대화 병합은 [저장 폴더]에서 바꾼 뒤 쓸 수 있습니다.", error=True)
+        return next((i for i in readable if not self.counts.get(self.sources[i].stem.lower())), readable[0] if readable else 0)
+
+    @staticmethod
+    def _convert_hint(folder):
+        """폴더에 mp3·m4a가 있으면 [음성 변환] 안내를 덧붙인다 (FR-49)."""
+        n = len(transcode.list_targets(folder)) if folder else 0
+        return f" · mp3·m4a {n}개는 [음성 변환](F8)으로 .wav를 만드세요" if n else ""
 
     def _load_merge_marks(self):
         """파일 목록의 병합 표시 자료: 짝 있는 rx/tx와 병합 완료 키 (FR-46)."""
@@ -1853,6 +1869,65 @@ class MainWindow(QMainWindow):
             self.merge_dlg.finished.connect(self._merge_closed)
         self.merge_dlg.open_for(prefer)
 
+    # ================= 음성 변환 (v0.3.0, FR-49) =================
+    def open_convert(self):
+        """[음성 변환](F8): 원본 음성 폴더의 mp3·m4a를 .wav로 바꾸는 창을 연다."""
+        if self.auto_mode or (self.merge_dlg is not None and self.merge_dlg.isVisible()):
+            return
+        if self.convert_dlg is not None and self.convert_dlg.isVisible():
+            return
+        if self.src_worker is not None:
+            self.message("원본 음성인식이 끝난 뒤(또는 [인식 중지] 뒤) 음성 변환 창을 여세요.", error=True)
+            return
+        if not self.confirm_unsaved():  # 지금 연 .wav를 덮어쓰면 다시 불러오므로 고치던 글을 먼저 정한다
+            return
+        self.player.stop()
+        folder = self.folders.src if self.folders.src.strip() and Path(self.folders.src).is_dir() else ""
+        if self.convert_dlg is None:
+            self.convert_dlg = convert_window.ConvertWindow(self, decode=self.media_decode)
+        self.convert_dlg.open_for(folder)
+
+    def sources_converted(self, folder, written):
+        """변환 창이 .wav를 새로 쓰면 부른다(folder = 저장 위치, 코덱 변환 Wav 폴더).
+        저장 위치가 원본 음성 폴더이면 파일 목록을 다시 읽고 True, 아니면 목록에 나타나지 않으므로 False
+        (대화 병합 쌍 목록은 창을 열 때 다시 읽는다)."""
+        if not self.folders.src.strip() or not folder:
+            return False
+        try:
+            same = Path(folder).resolve() == Path(self.folders.src).resolve()
+        except OSError:
+            same = False
+        if same:
+            self.refresh_sources(written)
+        return same
+
+    def refresh_sources(self, changed=()):
+        """원본 폴더 목록을 다시 읽는다. 지금 연 파일은 그대로 두고, 그 파일을 덮어썼으면 다시 불러온다."""
+        cur = self.sources[self.cur] if 0 <= self.cur < len(self.sources) else None
+        changed = {str(Path(p)).lower() for p in changed}
+        self._scan_sources(self.folders)
+        self.drawer_dir.setText(self.folders.src)
+        self._fill_list()
+        self.cur = -1
+        if not self.sources:
+            self._clear_file()
+            return
+        keys = [str(p).lower() for p in self.sources]
+        if cur is not None and str(cur).lower() in keys:
+            i = keys.index(str(cur).lower())
+            if str(cur).lower() in changed:
+                self.load_index(i, ask=False)
+                return
+            self.cur = i
+            p = self.sources[i]
+            self.file_list.setCurrentRow(i)
+            self.lbl_cur.setText(f"{p.name}  ({i + 1} / {len(self.sources):,})")
+            self._auto_show_file()
+            self._update_status()
+            self._update_controls()
+            return
+        self.load_index(self._first_index(), ask=False)
+
     def _merge_closed(self, _result):
         """병합 창을 닫으면 목록의 처리·병합 표시와 현재 파일 ②를 파일에서 다시 읽는다 (FR-46)."""
         self.counts = paths.pair_counts(self.folders)
@@ -2461,8 +2536,9 @@ class MainWindow(QMainWindow):
             self.st_sel.setText(f"{s[0]:.3f} to {s[1]:.3f} ({s[1] - s[0]:.3f})" if s else f"0.000 to {a.duration:.3f} (전체)")
         done = sum(1 for p in self.sources if self.counts.get(p.stem.lower()))
         try:  # 저장 폴더 7곳: 마지막 폴더 이름만, 직접 지정은 *, 전체 경로·확정 문구는 풍선 도움말 (D-06, FR-19)
-            f = self.folders
-            short = " · ".join(f"{f.resolve(k).name}{'*' if getattr(f, k).strip() else ''}" for k in paths.FOLDER_KEYS)
+            f = self.folders  # 코덱 변환 Wav(음성 변환 저장 위치)는 작업 결과 폴더가 아니므로 풍선 도움말에만 보인다 (FR-49)
+            short = " · ".join(f"{f.resolve(k).name}{'*' if getattr(f, k).strip() else ''}"
+                               for k in paths.FOLDER_KEYS if k != "codec_wav")
             tip = "\n".join(f"{paths.FOLDER_LABELS[k]} → {self._dir_note(k)}" for k in paths.FOLDER_KEYS)
         except ValueError:
             short = tip = "저장 폴더 미설정"

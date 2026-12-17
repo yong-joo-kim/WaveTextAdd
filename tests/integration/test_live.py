@@ -160,6 +160,7 @@ def test_live_merge_window_1005(qtbot, tmp_path, monkeypatch):
     out_dirs = {k: str(tmp_path / v) for k, v in (("full", "full-stt"), ("merge_wav", "merge-wav"), ("merge_txt", "merge-stt"))}
     cfg = config.load()
     cfg.update({"stt": base_cfg["stt"], "model": base_cfg["model"], "folders": {"src": str(src), **out_dirs}})
+    cfg["merge"] = {"make_wav": True, "wav_channels": "stereo"}   # L/R 채널을 확인하려고 스테레오로 (기본값은 모노, FR-47)
     ui_font, mono = theme.load_fonts()
     QApplication.instance().setStyleSheet(theme.stylesheet(ui_font, mono))
     win = MainWindow(cfg, ui_font, mono)

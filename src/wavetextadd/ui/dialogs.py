@@ -1,4 +1,4 @@
-"""대화상자: 저장 폴더 설정(FR-01, FR-02), 음성인식 설정(FR-20), 단축키 안내(FR-21)."""
+"""대화상자: 저장 폴더 설정(FR-01, FR-02, 코덱 변환 Wav FR-49), 음성인식 설정(FR-20), 단축키 안내(FR-21)."""
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -56,8 +56,9 @@ class FolderDialog(QDialog):
         ("part_txt", "사용자 분할 음성인식 Text", "직접 선택해 자른 음성파일의 문장 <b>원본이름.stt-1.txt</b>, stt-2.txt …"),
         ("auto_wav", "자동 분할 음성 Wav", "자동분할생성으로 저장한 음성파일 <b>원본이름.part-1.wav</b>, part-2.wav …"),
         ("auto_txt", "자동 분할 음성인식 Text", "자동분할생성으로 저장한 문장 <b>원본이름.stt-1.txt</b>, stt-2.txt …"),
-        ("merge_wav", "병합 음성 Wav", "대화 병합 스테레오 음성 <b>키.merge.wav</b> (L=고객 rx, R=상담사 tx)"),
+        ("merge_wav", "병합 음성 Wav", "대화 병합 음성 <b>키.merge.wav</b> (모노: 고객+상담사, 스테레오: L=고객, R=상담사 · 기본 rx=고객, tx=상담사)"),
         ("merge_txt", "병합 음성인식 Text", "대화록 <b>키.merge.stt.txt</b>, 단어·화자·병합 시각·보정값 <b>키.merge.stt.json</b>"),
+        ("codec_wav", "코덱 변환 Wav", "음성 변환(F8)으로 mp3·m4a를 바꾼 음성파일 <b>원본이름.wav</b> (PCM 16 bit, 8000 Hz, mono)"),
     ]
 
     def __init__(self, folders, parent=None):
@@ -284,7 +285,7 @@ SHORTCUTS = [
     ("Ctrl+S", "편집 중인 텍스트 저장"), ("PgUp / PgDn", "이전 / 다음 파일"), ("Shift+↑ / ↓", "확대 / 축소"),
     ("Shift+S / Shift+A", "구간 맞춤 / 전체 보기"), ("Ctrl+↑ / ↓", "세로 확대 / 축소"), ("Del", "선택한 학습용 파일 쌍 삭제"),
     ("F6", "자동분할생성 창 열기"), ("Ctrl+Shift+↑ / ↓", "자동 분할 구간을 앞 / 뒤 구간과 합치기"), ("F7", "대화 병합 창 열기"),
-    ("Ctrl+L", "파일 목록"), ("Ctrl+O", "저장 폴더 설정"), ("F1", "단축키 안내"),
+    ("F8", "음성 변환 창 열기 (mp3·m4a → .wav)"), ("Ctrl+L", "파일 목록"), ("Ctrl+O", "저장 폴더 설정"), ("F1", "단축키 안내"),
 ]
 
 # 대화 병합 창 안의 단축키 (화면설계서 8.7, FR-21)

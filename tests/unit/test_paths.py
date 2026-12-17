@@ -136,3 +136,17 @@ def test_folders_from_dict_non_dict_uses_defaults():
     """V3R-3: folders 값이 사전이 아니어도 기본값으로 시작한다."""
     for bad in ("D:/a", ["x"], 3, True):
         assert Folders.from_dict(bad) == Folders()
+
+
+def test_codec_wav_folder_default_and_specified(tmp_path):
+    """코덱 변환 Wav(음성 변환 저장 위치, FR-49): 비우면 원본\\codec-wav, 지정하면 그 폴더. 설정에서 복원한다."""
+    assert Folders(src=str(tmp_path)).codec_wav_dir == tmp_path / "codec-wav"
+    assert Folders(src=str(tmp_path), codec_wav=str(tmp_path / "C")).codec_wav_dir == tmp_path / "C"
+    assert Folders(src=str(tmp_path), codec_wav=str(tmp_path)).codec_wav_dir == tmp_path  # 입력 = 저장 폴더도 허용
+    assert paths.DEFAULT_SUBDIRS["codec_wav"] == "codec-wav" and paths.FOLDER_LABELS["codec_wav"] == "코덱 변환 Wav"
+    assert Folders.from_dict({"src": "D:/a", "codec_wav": "D:/c"}).codec_wav == "D:/c"
+    assert Folders.from_dict({"src": "D:/a"}).codec_wav == ""                              # 예전 설정 파일
+    with pytest.raises(ValueError):
+        Folders().codec_wav_dir
+    from wavetextadd import config
+    assert config.DEFAULT["folders"]["codec_wav"] == ""

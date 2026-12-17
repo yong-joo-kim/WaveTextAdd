@@ -81,6 +81,31 @@ def version_file():
     return p
 
 
+# 음성 변환(FR-49)의 mp3·m4a 디코딩은 Qt 멀티미디어 FFmpeg 백엔드를 쓴다. PyInstaller의 PySide6 훅이 QtMultimedia를
+# 쓰면 multimedia 플러그인과 FFmpeg DLL을 함께 넣지만(v0.2.1 배포판에서 확인), 빠지면 현장 PC에서 변환이 '디코딩을
+# 지원하지 않습니다'로 실패하므로 빌드 뒤 확인하고, 없으면 설치된 PySide6에서 복사한다.
+MEDIA_FILES = ["plugins/multimedia/ffmpegmediaplugin.dll", "avcodec-*.dll", "avformat-*.dll", "avutil-*.dll",
+               "swresample-*.dll"]
+
+
+def ensure_media(app):
+    """배포 폴더에 FFmpeg 멀티미디어 플러그인·DLL이 있는지 확인하고, 빠진 것은 PySide6 설치 폴더에서 복사한다."""
+    import PySide6
+    pkg = Path(PySide6.__file__).parent
+    dst = app / "_internal" / "PySide6"
+    for pat in MEDIA_FILES:
+        if list(dst.glob(pat)):
+            continue
+        found = list(pkg.glob(pat))
+        if not found:
+            raise SystemExit(f"PySide6 설치 폴더에 {pat}가 없습니다. 음성 변환(mp3·m4a)을 쓸 수 없는 배포판이 됩니다.")
+        for f in found:
+            (dst / f.relative_to(pkg)).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, dst / f.relative_to(pkg))
+            print(f"알림: 빠진 멀티미디어 파일을 넣었습니다: {f.relative_to(pkg)}")
+    print("멀티미디어(FFmpeg) 플러그인·DLL 확인: " + ", ".join(sorted(p.name for pat in MEDIA_FILES for p in dst.glob(pat))))
+
+
 def find_signtool():
     kits = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Windows Kits" / "10" / "bin"
     found = sorted(kits.glob("10.*/x64/signtool.exe"))
@@ -127,6 +152,7 @@ def main():
         cmd += ["--add-data", f"{fonts};wavetextadd/assets/fonts"]  # theme.load_fonts가 찾는 위치
     cmd.append(str(ROOT / "src" / "wavetextadd" / "__main__.py"))
     subprocess.run(cmd, check=True)
+    ensure_media(APP)
     sign(APP / f"{NAME}.exe")
     (APP / "읽어보기.txt").write_text(README.format(ver=__version__), encoding="utf-8")
     manual = ROOT / "docs" / "06_manual" / "사용설명서.md"

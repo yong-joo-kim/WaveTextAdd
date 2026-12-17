@@ -26,8 +26,9 @@ WAVE = {
 }
 
 # 화자 색 (D-01): 고객 = primary-50, 상담사 = gray-70. 항상 "고객"/"상담사" 글자와 ①/② 번호를 함께 쓴다 (NFR-06)
-SPEAKER_COLOR = {"rx": C["primary-50"], "tx": C["gray-70"]}
-SPEAKER_TEXT = {"rx": C["primary-60"], "tx": C["gray-90"]}
+# 키는 역할(audio.merge.ROLES)이다. 어느 파일(rx/tx)이 상담사인지와 관계없이 역할에 색을 준다 (FR-48)
+SPEAKER_COLOR = {"cust": C["primary-50"], "agent": C["gray-70"]}
+SPEAKER_TEXT = {"cust": C["primary-60"], "agent": C["gray-90"]}
 
 # 화면 글꼴은 맑은 고딕(윈도우 기본 한글 글꼴)으로 고정한다 (OI-03, 2026-12-16 사용자 결정)
 FONT_FAMILIES = ["Malgun Gothic"]

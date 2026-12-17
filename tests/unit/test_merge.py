@@ -106,8 +106,8 @@ def test_write_merge_lr_samples_and_bits(tmp_path):
 def test_play_signal_targets():
     rx, tx = np.ones(10, np.float32), np.zeros(10, np.float32)
     assert merge.play_signal(rx, tx, "both").shape == (10, 2)
-    assert np.all(merge.play_signal(rx, tx, "rx") == 1) and merge.play_signal(rx, tx, "rx").shape == (10, 1)
-    assert np.all(merge.play_signal(rx, tx, "tx") == 0)
+    assert np.all(merge.play_signal(rx, tx, "cust") == 1) and merge.play_signal(rx, tx, "cust").shape == (10, 1)
+    assert np.all(merge.play_signal(rx, tx, "agent") == 0)
 
 
 # ---------- 대화록 (FR-38) ----------
@@ -179,12 +179,61 @@ def test_merge_folder_conflicts(tmp_path):
     assert paths.folder_conflict(g) is None          # 사용자·자동 분할 겹침 검사는 그대로
 
 
-def test_merge_done_needs_three_files(tmp_path):
+def test_merge_done_needs_two_dialog_files(tmp_path):
+    """v0.3.0(FR-39·FR-47): 대화록 두 파일(.merge.stt.txt·.merge.stt.json)만 있으면 완료. .merge.wav는 보지 않는다."""
     f = Folders(src=str(tmp_path))
     touch(f.merge_wav_dir, "k.merge.wav", "j.merge.wav")
-    touch(f.merge_txt_dir, "k.merge.stt.txt", "k.merge.stt.json", "j.merge.stt.txt")
+    touch(f.merge_txt_dir, "k.merge.stt.txt", "k.merge.stt.json", "j.merge.stt.txt", "n.merge.stt.txt", "N.merge.stt.json")
     assert paths.merge_done(f, "k") and not paths.merge_done(f, "j") and not paths.merge_done(f, "z")
-    assert paths.merge_done_keys(f) == {"k"}
+    assert paths.merge_done(f, "n")                                   # 병합 Wav 없이도 완료(생성 끔)
+    assert paths.merge_done_keys(f) == {"k", "n"}
+    assert paths.merge_done_keys(Folders()) == set()                  # 원본 폴더 없음
+
+
+# ---------- 병합 Wav 생성 옵션 (FR-47, v0.3.0) ----------
+def test_mono_adds_and_clips_only_overflow():
+    rx = np.array([0.2, 0.7, -0.8, 0.5, 0.0], np.float32)
+    tx = np.array([0.3, 0.6, -0.5, -0.5, 0.0], np.float32)
+    m = merge.mono(rx, tx)
+    assert m.shape == (5, 1) and m.dtype == np.float32
+    assert np.allclose(m[:, 0], [0.5, 1.0, -1.0, 0.0, 0.0])          # 평균이 아닌 합, 넘친 표본만 자름
+    assert merge.merge_signal(rx, tx, 2).shape == (5, 2) and np.array_equal(merge.merge_signal(rx, tx, 2), merge.stereo(rx, tx))
+    with pytest.raises(ValueError):
+        merge.merge_signal(rx, tx, 3)
+
+
+def test_write_merge_mono_keeps_bits_and_rate(tmp_path):
+    rx = audio(synth_speech(1.5, 16000, seed=1)[:, 0], 16000, 2)
+    tx = audio(synth_speech(1.0, 8000, seed=2)[:, 0] * 0.5, 8000, 3)
+    prep = merge.prepare(rx, tx)
+    out = tmp_path / "k.merge.wav"
+    frames, rate, bits = merge.write_merge(out, prep, -100, channels=1)
+    back = wavio.read(out)
+    assert (back.info.channels, back.info.rate, back.info.sampwidth) == (1, 16000, 3) and (rate, bits) == (16000, 24)
+    r, t = merge.apply_offset(prep, -100)
+    assert frames == len(r) == back.info.frames
+    q = lambda x: np.clip(np.round(x.astype(np.float64) * 8388608.0), -8388608, 8388607) / 8388608.0
+    expect = q(np.clip(r + t, -1, 1).astype(np.float32)).astype(np.float32)
+    assert np.array_equal(back.samples[:, 0], expect)
+    assert [p.name for p in tmp_path.iterdir()] == ["k.merge.wav"]   # 임시 파일 없음 (NFR-09)
+    merge.write_merge(out, prep, 0, channels=2)                        # 스테레오로 덮어쓰기
+    assert wavio.read_info(out).channels == 2
+
+
+def test_merge_options_config(tmp_path):
+    T = {"agent_side": "tx"}  # 화자 지정 기본값 (FR-48)
+    assert config.load(tmp_path / "없음.json")["merge"] == {"make_wav": True, "wav_channels": "mono", **T}   # 기본값: 생성·모노
+    p = tmp_path / "c.json"
+    for raw, expect in (({"make_wav": False, "wav_channels": "stereo"}, {"make_wav": False, "wav_channels": "stereo", **T}),
+                        ({"make_wav": "no", "wav_channels": "5.1"}, {"make_wav": True, "wav_channels": "mono", **T}),
+                        ({"wav_channels": "stereo"}, {"make_wav": True, "wav_channels": "stereo", **T}),
+                        (7, {"make_wav": True, "wav_channels": "mono", **T})):
+        p.write_text(json.dumps({"merge": raw}), encoding="utf-8")
+        assert config.load(p)["merge"] == expect
+    cfg = config.load(p)
+    cfg["merge"] = {"make_wav": False, "wav_channels": "stereo"}
+    assert config.save(cfg, p) and config.load(p)["merge"] == {"make_wav": False, "wav_channels": "stereo", **T}
+    assert config.DEFAULT["merge"] == {"make_wav": True, "wav_channels": "mono", **T}
 
 
 def test_list_sources_excludes_merge_wav(tmp_path):
@@ -257,3 +306,77 @@ def test_clear_merge_result_leaves_wav(tmp_path):
     assert rec["words"] == [] and rec["utterances"] == [] and rec["pending"] is True
     assert paths.merge_done_keys(f) == set()
     paths.clear_merge_result(f, "없음", 0)   # 없어도 오류 아님
+
+
+# ---------- 화자 지정 (FR-48, v0.3.0) ----------
+def test_role_mapping_single_source():
+    assert merge.role_sides() == merge.role_sides("tx") == {"cust": "rx", "agent": "tx"}
+    assert merge.role_sides("rx") == {"cust": "tx", "agent": "rx"}
+    assert merge.side_role("rx") == "cust" and merge.side_role("tx") == "agent"
+    assert merge.side_role("rx", "rx") == "agent" and merge.side_role("tx", "rx") == "cust"
+    assert merge.speaker_name("tx", "rx") == "고객" and merge.side_label("rx", "rx") == "상담사(rx)"
+    for bad in ("", "TX", "고객", None, 3):
+        assert merge.norm_agent_side(bad) == "tx"
+    assert merge.norm_agent_side("rx") == "rx"
+
+
+def _prep_distinct():
+    rx = np.linspace(-0.5, 0.5, 800).astype(np.float32)
+    tx = np.full(600, 0.25, np.float32)
+    return merge.Prepared(8000, 2, rx, tx), rx, tx
+
+
+def test_apply_offset_follows_agent_side():
+    prep, rx, tx = _prep_distinct()
+    c, a = merge.apply_offset(prep, 50, "rx")                             # 상담사 rx 앞에 50ms(400표본) 무음
+    assert len(c) == len(a) == 1200
+    assert np.array_equal(c[:600], tx) and np.all(c[600:] == 0)
+    assert np.all(a[:400] == 0) and np.array_equal(a[400:], rx)
+    c, a = merge.apply_offset(prep, -25, "rx")                            # 상담사 rx 앞 200표본 잘라냄
+    assert np.array_equal(a[:600], rx[200:]) and np.array_equal(c, tx)
+    r0, t0 = merge.apply_offset(prep, 50)                                 # 기본은 tx에 적용 (예전과 같음)
+    r1, t1 = merge.apply_offset(prep, 50, "tx")
+    assert np.array_equal(r0, r1) and np.array_equal(t0, t1) and np.all(t0[:400] == 0) and np.array_equal(r0[:800], rx)
+
+
+def test_write_merge_default_bytes_unchanged_and_rx_agent_lr(tmp_path):
+    prep, rx, tx = _prep_distinct()
+    for ch in (1, 2):
+        a, b = tmp_path / f"a{ch}.wav", tmp_path / f"b{ch}.wav"
+        merge.write_merge(a, prep, 30, channels=ch)
+        merge.write_merge(b, prep, 30, channels=ch, agent_side="tx")
+        assert a.read_bytes() == b.read_bytes()                            # 기본값은 바이트 단위로 같다
+    out = tmp_path / "rx.wav"
+    merge.write_merge(out, prep, 0, channels=2, agent_side="rx")
+    m = wavio.read(out)
+    assert np.allclose(m.samples[:600, 0], tx, atol=1 / 32768)            # L = 고객 = tx
+    assert np.allclose(m.samples[:, 1], rx, atol=1 / 32768)               # R = 상담사 = rx
+
+
+def test_dialog_build_with_rx_agent():
+    cust = [W("t", 1.0, 1.2)]                                              # 고객 = tx 파일
+    agent = [W("r", 1.0, 1.1), W("s", 3.0, 3.1)]                           # 상담사 = rx 파일
+    rec, text = dialog.build(cust, agent, 500, "rx")
+    assert text == "[00:01.00] 고객: t\n[00:01.50] 상담사: r\n[00:03.50] 상담사: s\n"
+    assert [w["speaker"] for w in rec["words"]] == ["tx", "rx", "rx"]
+    assert [u["name"] for u in rec["utterances"]] == ["고객", "상담사", "상담사"]
+    assert dialog.build(cust, agent, 0, "rx")[1].splitlines()[0] == "[00:01.00] 고객: t"   # 같은 시각이면 고객 먼저
+    assert dialog.build([W("a", 0, 1)], [W("b", 2, 3)])[0] == dialog.build([W("a", 0, 1)], [W("b", 2, 3)], 0, "tx")[0]
+
+
+def test_merge_agent_side_record(tmp_path):
+    from wavetextadd.paths import Folders
+    f = Folders(src=str(tmp_path))
+    assert paths.merge_agent_side(f, "k") == "tx"                         # 기록 없음
+    p = paths.merge_json_path(f, "k")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    for rec, expect in (({"offset_ms": 0}, "tx"), ({"agent_side": "rx"}, "rx"), ({"agent_side": "x"}, "tx")):
+        p.write_text(json.dumps(rec), encoding="utf-8")
+        assert paths.merge_agent_side(f, "k") == expect
+
+
+def test_merge_options_agent_side(tmp_path):
+    p = tmp_path / "c.json"
+    for raw, expect in (({"agent_side": "rx"}, "rx"), ({"agent_side": "RX"}, "tx"), ({"agent_side": None}, "tx"), ({}, "tx")):
+        p.write_text(json.dumps({"merge": raw}), encoding="utf-8")
+        assert config.load(p)["merge"]["agent_side"] == expect

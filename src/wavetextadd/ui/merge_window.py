@@ -1,6 +1,8 @@
-"""대화 병합 창 (FR-31~FR-45, 화면설계서 8장).
+"""대화 병합 창 (FR-31~FR-48, 화면설계서 8장).
 
-왼쪽 쌍 목록, 오른쪽 위 2단 파형(① 고객 rx·L / ② 상담사 tx·R), 오른쪽 아래 결과 탭([대화록]·[고객 인식]·[상담사 인식]).
+왼쪽 쌍 목록, 오른쪽 위 2단 파형(① 고객·L / ② 상담사·R), 오른쪽 아래 결과 탭([대화록]·[고객 인식]·[상담사 인식]).
+화면의 파형·재생 대상·결과 탭·단계 번호는 역할('cust' 고객 / 'agent' 상담사) 기준이다. 어느 파일(rx/tx)이 상담사인지는
+도구 모음 [상담사 파일 tx | rx](FR-48)로 정하고, 파일 쪽 ↔ 역할 대응은 audio.merge의 함수(role_sides 등)로만 푼다.
 파형과 결과 사이 경계는 끌어서 높이를 나눈다(D-11). 창이 열려 있는 동안 메인 창은 쓸 수 없다(모달).
 처리(병합·채널 인식·대화록)는 workers.MergeJob이 작업 스레드로 진행하고, 이 창은 진행 신호를 바운드 메서드로 받는다.
 """
@@ -8,14 +10,14 @@ import numpy as np
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import (QColor, QFont, QGuiApplication, QKeySequence, QPainter, QPen, QShortcut, QSyntaxHighlighter,
                            QTextCharFormat, QTextCursor, QTextFormat)
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
-                               QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
+                               QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
                                QRadioButton, QSizePolicy, QSplitter, QStackedWidget, QTabWidget, QTextEdit, QToolButton,
                                QVBoxLayout, QWidget)
 
-from wavetextadd import paths
+from wavetextadd import config, paths
 from wavetextadd.audio import merge, wavio
-from wavetextadd.audio.merge import SPEAKER
+from wavetextadd.audio.merge import ROLE_NAME, ROLES
 from wavetextadd.stt import dialog
 from wavetextadd.ui.dialogs import HelpDialog
 from wavetextadd.ui.player import Player
@@ -24,10 +26,13 @@ from wavetextadd.ui.waveform import WaveformView, peaks
 from wavetextadd.ui.workers import MergeJob, MergeTask
 
 FILTERS = ["전체", "미처리", "병합 완료", "짝 없음"]
-TARGET_NAMES = {"both": "양쪽", "rx": "고객만", "tx": "상담사만"}
+TARGET_NAMES = {"both": "양쪽", "cust": "고객만", "agent": "상담사만"}
 NO_RESULT = "○ 결과 없음 · [대화병합 실행] 필요"
 LOST_NOTE = "중지하거나 실패하면 이전 대화록은 남지 않고 이 쌍은 ○ 미처리가 됩니다."
-STEP_NO = {"병합": 1, "rx": 2, "tx": 3, "대화록": 4}
+STEP_NO = {"병합": 1, "cust": 2, "agent": 3, "대화록": 4}   # 단계 번호는 역할 기준 (FR-48)
+ROLE_NO = {"cust": "①", "agent": "②"}           # 파형 단 번호
+ROLE_CH = {"cust": "L", "agent": "R"}            # 스테레오·양쪽 재생 채널
+CH_NAMES = {1: "모노", 2: "스테레오"}            # 병합 Wav 채널 수 → 이름 (FR-47)
 
 
 # ---------- 확인 창 (시험에서는 이 두 함수를 바꿔 끼운다) ----------
@@ -85,11 +90,11 @@ class SpeakerHighlighter(QSyntaxHighlighter):
         self.ts.setForeground(QColor(C["gray-60"]))
         self.ts.setFontFamilies([mono_family])
         self.spk = {}
-        for side in ("rx", "tx"):
+        for role in ROLES:
             f = QTextCharFormat()
-            f.setForeground(QColor(SPEAKER_TEXT[side]))
+            f.setForeground(QColor(SPEAKER_TEXT[role]))
             f.setFontWeight(QFont.Weight.Bold)
-            self.spk[SPEAKER[side]] = f
+            self.spk[ROLE_NAME[role]] = f
 
     def highlightBlock(self, text):
         m = dialog.LINE_TIME_RE.match(text)
@@ -117,13 +122,14 @@ class DialogEdit(QPlainTextEdit):
 
     @staticmethod
     def speaker_of(text):
+        """대화록 줄의 화자 역할 'cust'/'agent' (줄의 화자 이름으로 판단). 발화 줄이 아니면 None."""
         m = dialog.LINE_TIME_RE.match(text)
         if not m:
             return None
         rest = text[m.end():].lstrip()
-        for side, name in SPEAKER.items():
+        for role, name in ROLE_NAME.items():
             if rest.startswith(name + ":"):
-                return side
+                return role
         return None
 
     def paintEvent(self, e):
@@ -136,9 +142,9 @@ class DialogEdit(QPlainTextEdit):
             geo = self.blockBoundingGeometry(block).translated(off)
             if geo.top() > h:
                 break
-            side = self.speaker_of(block.text())
-            if side is not None and block.isVisible():
-                p.fillRect(QRectF(2, geo.top() + 2, self.BAND_W, geo.height() - 4), QColor(SPEAKER_COLOR[side]))
+            role = self.speaker_of(block.text())
+            if role is not None and block.isVisible():
+                p.fillRect(QRectF(2, geo.top() + 2, self.BAND_W, geo.height() - 4), QColor(SPEAKER_COLOR[role]))
                 if block.blockNumber() == self.cur_line:
                     m = dialog.LINE_TIME_RE.match(block.text())
                     c = QTextCursor(block)
@@ -158,7 +164,7 @@ class MergeOverview(QWidget):
 
     def __init__(self, views, parent=None):
         super().__init__(parent)
-        self.views = views  # {"rx": WaveformView, "tx": WaveformView}
+        self.views = views  # {"cust": WaveformView, "agent": WaveformView}
         self.setFixedHeight(36)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
@@ -191,15 +197,15 @@ class MergeOverview(QWidget):
             return
         w, h = self.width(), self.height()
         mid = h / 2
-        for side in ("tx", "rx"):
-            v = self.views[side]
+        for role in reversed(ROLES):  # 상담사를 먼저 그리고 고객을 위에 겹친다
+            v = self.views[role]
             if v.mono is None or not v.duration:
                 continue
             pk = peaks(v.mono, v.rate, 0, main.duration, w)
             if pk is None:
                 continue
             lo, hi, valid = pk
-            p.setPen(QPen(v.wave_color or QColor(SPEAKER_COLOR[side]), 1))
+            p.setPen(QPen(v.wave_color or QColor(SPEAKER_COLOR[role]), 1))
             idx = np.where(valid)[0]
             y0 = mid - np.minimum(1.0, hi[idx] * 1.6) * mid * 0.9
             y1 = mid - np.maximum(-1.0, lo[idx] * 1.6) * mid * 0.9 + 1
@@ -240,7 +246,7 @@ class OffsetEdit(QLineEdit):
 class BatchChoiceDialog(QDialog):
     """전체 쌍 일괄 처리 선택 창: 미처리 쌍만(기본) / 처리한 쌍도 다시 처리 (FR-44)."""
 
-    def __init__(self, src, n_todo, n_done, n_nopair, parent=None):
+    def __init__(self, src, n_todo, n_done, n_nopair, parent=None, wav_channels=1, agent_side=merge.DEFAULT_AGENT_SIDE):
         super().__init__(parent)
         self.setWindowTitle("전체 쌍 일괄 처리")
         self.setMinimumWidth(600)
@@ -250,7 +256,11 @@ class BatchChoiceDialog(QDialog):
         t = QLabel("전체 쌍 일괄 처리")
         t.setStyleSheet("font-size:19px; font-weight:700;")
         v.addWidget(t)
-        info = QLabel(f"원본 음성 폴더 {src}의 쌍을 목록 순서대로 병합 → 채널 인식 결과 확보 → 대화록 저장합니다.")
+        wav = (f"병합 음성({CH_NAMES[wav_channels]}) 저장 → " if wav_channels
+               else "병합 Wav는 만들지 않고 ")
+        sides = merge.role_sides(agent_side)
+        info = QLabel(f"원본 음성 폴더 {src}의 쌍을 목록 순서대로 {wav}채널 인식 결과 확보 → 대화록 저장합니다. "
+                      f"화자 지정: 상담사 = {sides['agent']} 파일, 고객 = {sides['cust']} 파일.")
         info.setWordWrap(True)
         v.addWidget(info)
         self.rb_todo = QRadioButton(f"미처리 쌍만 ({n_todo}쌍) · 기본")
@@ -261,7 +271,8 @@ class BatchChoiceDialog(QDialog):
         h1.setContentsMargins(24, 0, 0, 0)
         v.addWidget(h1)
         v.addWidget(self.rb_all)
-        h2 = QLabel("병합 음성과 대화록을 덮어씁니다. 시작할 때 한 번만 확인하고 쌍마다 묻지 않습니다", objectName="hint")
+        h2 = QLabel(("병합 음성과 대화록을 덮어씁니다" if wav_channels else "대화록을 덮어씁니다(이미 있는 .merge.wav는 그대로 둠)")
+                    + ". 시작할 때 한 번만 확인하고 쌍마다 묻지 않습니다", objectName="hint")
         h2.setContentsMargins(24, 0, 0, 0)
         h2.setWordWrap(True)
         v.addWidget(h2)
@@ -341,11 +352,13 @@ class MergeWindow(QDialog):
         self.cur = -1            # 현재 쌍 번호 (entries)
         self.last_key = None
         self.prep = None         # merge.Prepared (짝이 있을 때)
-        self.single = None       # 짝 없는 쌍: (쪽, 모노, 샘플레이트)
-        self.sig = {}            # 맞춘 신호 {"rx","tx"}
+        self.single = None       # 짝 없는 쌍: 있는 파일 쪽 'rx'/'tx'
+        self.single_mono = None  # 짝 없는 쌍의 모노 신호
+        self.sig = {}            # 맞춘 신호 {"cust","agent"} (역할 기준)
         self.rate = 8000
         self.offset_rec = 0      # 기록된 보정값
         self.offset_cur = 0      # 파형·재생에 적용한 보정값
+        self.agent_rec = merge.DEFAULT_AGENT_SIDE  # 기록된 상담사 파일 (FR-48)
         self.target = "both"
         self.dirty = False
         self._loading = False
@@ -357,6 +370,7 @@ class MergeWindow(QDialog):
         self._restart_at = None
         self.job = None
         self.job_kind = None     # "single" / "rerec" / "batch"
+        self._job_wav = False    # 지금 작업이 병합 Wav를 쓰는지 (FR-47)
         self.busy_key = None
         self.last_batch_result = None
         self.result_dialog = None
@@ -441,6 +455,15 @@ class MergeWindow(QDialog):
         _badge(self.offset_badge, "warn", "⚠ 보정 변경됨(다시 병합 필요)")
         self.offset_badge.hide()
         h.addWidget(self.offset_badge)
+        h.addLayout(self._build_agent_option())
+        self.side_badge = QLabel()
+        _badge(self.side_badge, "warn", "⚠ 화자 지정 변경됨(다시 병합 필요)")
+        self.side_badge.hide()
+        h.addWidget(self.side_badge)
+        sep2 = QFrame(objectName="sep")
+        sep2.setFixedHeight(32)
+        h.addWidget(sep2)
+        h.addLayout(self._build_wav_options())
         h.addStretch(1)
         v = QVBoxLayout()
         v.setSpacing(2)
@@ -458,6 +481,128 @@ class MergeWindow(QDialog):
         v.addWidget(self.pacing)
         h.addLayout(v)
         return h
+
+    def _build_wav_options(self):
+        """병합 Wav 생성 옵션 (FR-47): [☑ 병합 Wav 생성] 위, [모노 | 스테레오] 아래. 값은 config.local.json에 저장한다.
+        한 쌍 [대화병합 실행]과 [전체 쌍 일괄 처리]가 이 값을 쓴다([다시 인식]은 병합 Wav를 쓰지 않음)."""
+        opts = config.merge_options(getattr(self.main, "cfg", None) or {})
+        v = QVBoxLayout()
+        v.setSpacing(2)
+        self.chk_wav = QCheckBox("병합 Wav 생성")
+        self.chk_wav.setStyleSheet("font-size:13px;")
+        self.chk_wav.setChecked(opts["make_wav"])
+        self.chk_wav.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # Space가 재생 단축키로 가게 한다 (8.7)
+        self.chk_wav.setToolTip("끄면 .merge.wav를 만들지 않고 대화록(.merge.stt.txt·.merge.stt.json)만 저장합니다. "
+                                "이미 있는 .merge.wav는 그대로 둡니다")
+        self.chk_wav.toggled.connect(self._wav_option_changed)
+        v.addWidget(self.chk_wav)
+        seg = QHBoxLayout()
+        seg.setSpacing(0)
+        grp = self.wav_ch_group = QButtonGroup(self)
+        self.wav_ch = {}
+        for name, label, tip in (("mono", "모노", "고객 + 상담사를 한 채널로 더해 저장합니다(넘치는 표본만 자름)"),
+                                 ("stereo", "스테레오", "L = 고객(rx), R = 상담사(tx) 2채널로 저장합니다")):
+            b = QPushButton(label)
+            b.setCheckable(True)
+            b.setProperty("kind", "toggle")
+            b.setToolTip(tip)
+            b.setAccessibleName(f"병합 Wav {label}")
+            grp.addButton(b)
+            seg.addWidget(b)
+            self.wav_ch[name] = b
+            b.clicked.connect(self._wav_option_changed)
+        self.wav_ch[opts["wav_channels"]].setChecked(True)
+        v.addLayout(seg)
+        return v
+
+    def _build_agent_option(self):
+        """화자 지정 옵션 (FR-48): '상담사 파일' 위, [tx | rx] 아래. 기본 tx(= 상담사, rx = 고객). config.local.json에 저장하고
+        한 쌍 [대화병합 실행]·[다시 인식]·[전체 쌍 일괄 처리]가 모두 현재 값을 쓴다."""
+        opts = config.merge_options(getattr(self.main, "cfg", None) or {})
+        v = QVBoxLayout()
+        v.setSpacing(2)
+        lab = QLabel("상담사 파일")
+        lab.setStyleSheet("font-size:13px; color:#464c53;")
+        lab.setToolTip("화자분리 파일 중 어느 쪽이 상담사인지 정합니다. tx = 상담사이면 rx = 고객입니다")
+        v.addWidget(lab)
+        seg = QHBoxLayout()
+        seg.setSpacing(0)
+        self.agent_group = QButtonGroup(self)
+        self.agent_btn = {}
+        for side in merge.AGENT_SIDES:
+            other = merge.role_sides(side)["cust"]
+            b = QPushButton(side)
+            b.setCheckable(True)
+            b.setProperty("kind", "toggle")
+            b.setToolTip(f"{side} = 상담사, {other} = 고객. 상담사 시작 보정은 {side} 파일에 적용하고 "
+                         "스테레오는 L = 고객, R = 상담사로 저장합니다"
+                         + (" (기본)" if side == merge.DEFAULT_AGENT_SIDE else ""))
+            b.setAccessibleName(f"상담사 파일 {side}")
+            self.agent_group.addButton(b)
+            seg.addWidget(b)
+            self.agent_btn[side] = b
+            b.clicked.connect(self._agent_side_changed)
+        self.agent_btn[opts["agent_side"]].setChecked(True)
+        self._agent_shown = opts["agent_side"]
+        v.addLayout(seg)
+        return v
+
+    def agent_side(self):
+        """현재 상담사 파일 'tx'/'rx' (FR-48)."""
+        return "rx" if self.agent_btn["rx"].isChecked() else "tx"
+
+    def sides(self):
+        """역할 → 파일 쪽 {"cust": ..., "agent": ...} (현재 화자 지정)."""
+        return merge.role_sides(self.agent_side())
+
+    def merge_options(self):
+        """config.local.json에 저장할 대화 병합 옵션 전체 (FR-47, FR-48)."""
+        return {**self.wav_options(), "agent_side": self.agent_side()}
+
+    def _save_options(self):
+        cfg = getattr(self.main, "cfg", None)
+        if cfg is not None:
+            cfg["merge"] = self.merge_options()
+            self.main._save_cfg()
+
+    def set_agent_side(self, side):
+        """상담사 파일 고르기(시험·단축 호출용). 단추를 누른 것과 같다."""
+        b = self.agent_btn.get(side)
+        if b is not None and b.isEnabled():
+            b.click()
+
+    def _agent_side_changed(self, *_):
+        """상담사 파일을 바꾸면 저장하고, 파형·재생·결과 탭을 바뀐 역할로 다시 보인다(결과 파일은 바꾸지 않음)."""
+        a = self.agent_side()
+        if a == self._agent_shown:
+            return
+        self._agent_shown = a
+        self._save_options()
+        playing = self.player.is_playing()
+        pos = self._playhead()
+        self._show_signals()
+        self._load_channel_tabs()
+        if playing:  # 바뀐 역할(보정 대상)로 같은 위치에서 이어 재생 (FR-42)
+            self._restart_at = self.player.current() or pos or 0.0
+            self.player.stop()
+        s = merge.role_sides(a)
+        self.message(f"상담사 파일 {s['agent']} · 고객 파일 {s['cust']} · 다음 처리부터 적용합니다")
+        self._update_offset_badge()
+        self._update_controls()
+
+    def wav_options(self):
+        """현재 병합 Wav 옵션 {"make_wav": bool, "wav_channels": "mono"|"stereo"}."""
+        return {"make_wav": self.chk_wav.isChecked(),
+                "wav_channels": "stereo" if self.wav_ch["stereo"].isChecked() else "mono"}
+
+    def wav_channels(self):
+        """작업에 넘길 병합 Wav 채널 수: 0 만들지 않음 / 1 모노 / 2 스테레오."""
+        o = self.wav_options()
+        return merge.WAV_CHANNELS[o["wav_channels"]] if o["make_wav"] else 0
+
+    def _wav_option_changed(self, *_):
+        self._save_options()
+        self._update_controls()
 
     def _build_batch_bar(self):
         bar = self.batch_bar = QFrame(objectName="batchBar")
@@ -583,26 +728,26 @@ class MergeWindow(QDialog):
             hh.addWidget(b)
         v.addWidget(head)
         self.waves, self.tags, self.wave_stack, self.missing = {}, {}, {}, {}
-        for side in ("rx", "tx"):
+        for role in ROLES:  # ① 고객(위) ② 상담사(아래). 키는 역할이다 (FR-48)
             tag = QLabel(objectName="spkTag")
             tag.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-            self.tags[side] = tag
+            self.tags[role] = tag
             v.addWidget(tag)
             w = WaveformView(selectable=False, mono_family=self.mono_family)
             w.setMinimumHeight(70)
-            w.wave_color = QColor(SPEAKER_COLOR[side])
+            w.wave_color = QColor(SPEAKER_COLOR[role])
             w.playheadMoved.connect(self._on_wave_click)
-            self.waves[side] = w
+            self.waves[role] = w
             miss = QLabel(objectName="missing")
             miss.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.missing[side] = miss
+            self.missing[role] = miss
             st = QStackedWidget()
             st.addWidget(w)
             st.addWidget(miss)
-            self.wave_stack[side] = st
+            self.wave_stack[role] = st
             v.addWidget(st, 1)
-        self.waves["rx"].viewChanged.connect(self._sync_from_rx)
-        self.waves["tx"].viewChanged.connect(self._sync_from_tx)
+        self.waves["cust"].viewChanged.connect(self._sync_from_cust)
+        self.waves["agent"].viewChanged.connect(self._sync_from_agent)
         self.overview = MergeOverview(self.waves)
         v.addWidget(self.overview)
         return f
@@ -636,7 +781,7 @@ class MergeWindow(QDialog):
         self.highlighter = SpeakerHighlighter(self.dialog_text.document(), self.mono_family)
         self.tabs.addTab(self.dialog_text, "대화록")
         self.ch_text, self.ch_path, self.ch_note = {}, {}, {}
-        for side in ("rx", "tx"):
+        for role in ROLES:  # [고객 인식]·[상담사 인식]: 그 역할로 지정된 파일의 채널 결과를 보인다 (FR-48)
             w = QWidget()
             wv = QVBoxLayout(w)
             wv.setContentsMargins(0, 0, 0, 0)
@@ -652,8 +797,8 @@ class MergeWindow(QDialog):
             p.setContentsMargins(12, 4, 12, 4)
             p.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             wv.addWidget(p)
-            self.ch_text[side], self.ch_path[side], self.ch_note[side] = t, p, note
-            self.tabs.addTab(w, f"{SPEAKER[side]} 인식")
+            self.ch_text[role], self.ch_path[role], self.ch_note[role] = t, p, note
+            self.tabs.addTab(w, f"{ROLE_NAME[role]} 인식")
         v.addWidget(self.tabs, 1)
         foot = QWidget(objectName="paneFoot")
         foot.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
@@ -669,7 +814,7 @@ class MergeWindow(QDialog):
     def _shortcuts(self):
         keys = (("F5", self.run_or_stop), ("Ctrl+F5", self.rerecognize), ("Ctrl+Shift+F5", self.start_batch),
                 ("Ctrl+S", self.save_dialog), ("Space", self.toggle_play),
-                ("Ctrl+1", self._target_both), ("Ctrl+2", self._target_rx), ("Ctrl+3", self._target_tx),
+                ("Ctrl+1", self._target_both), ("Ctrl+2", self._target_cust), ("Ctrl+3", self._target_agent),
                 ("Left", self._nudge_back), ("Right", self._nudge_fwd), ("Shift+Left", self._nudge_back1), ("Shift+Right", self._nudge_fwd1),
                 ("Shift+Up", self.zoom_in), ("Shift+Down", self.zoom_out), ("Shift+A", self.zoom_all), ("Shift+S", self.zoom_utterance),
                 ("Ctrl+Up", self.vzoom_in), ("Ctrl+Down", self.vzoom_out), ("PgUp", self.prev_pair), ("PgDown", self.next_pair),
@@ -830,16 +975,16 @@ class MergeWindow(QDialog):
 
     # ================= 쌍 불러오기 =================
     def _clear(self):
-        self.prep, self.single, self.sig = None, None, {}
-        for side in ("rx", "tx"):
-            self.waves[side].set_audio(None, 8000)
-            self.wave_stack[side].setCurrentIndex(0)
-            self.tags[side].setText("")
+        self.prep, self.single, self.single_mono, self.sig = None, None, None, {}
+        for role in ROLES:
+            self.waves[role].set_audio(None, 8000)
+            self.wave_stack[role].setCurrentIndex(0)
+            self.tags[role].setText("")
         self.title.setText("대화 병합")
         self._set_dialog_text("")
-        for side in ("rx", "tx"):
-            self.ch_text[side].setPlainText("")
-            self.ch_path[side].setText("")
+        for role in ROLES:
+            self.ch_text[role].setPlainText("")
+            self.ch_path[role].setText("")
         _badge(self.res_badge, "none", "○ 결과 없음")
         self.overview.update()
 
@@ -851,8 +996,9 @@ class MergeWindow(QDialog):
         self.pair_list.setCurrentRow(i)
         self.title.setText(f"대화 병합  {e.key} ({i + 1} / {len(self.entries)}쌍)")
         self.setWindowTitle(f"대화 병합 — {e.key}")
-        self.prep, self.single, self.sig = None, None, {}
+        self.prep, self.single, self.single_mono, self.sig = None, None, None, {}
         self.offset_rec = paths.merge_offset(self.main.folders, e.key) if e.complete else 0
+        self.agent_rec = paths.merge_agent_side(self.main.folders, e.key) if e.complete else merge.DEFAULT_AGENT_SIDE
         self._loading = True
         self.offset_edit.setText(str(self.offset_rec))
         self._loading = False
@@ -868,10 +1014,10 @@ class MergeWindow(QDialog):
                 a = wavio.read(getattr(e, side))
                 self.single = side
                 self.rate = a.rate
-                self.sig = {side: merge.to_mono(a.samples)}
+                self.single_mono = merge.to_mono(a.samples)
         except (wavio.UnsupportedWav, OSError) as ex:
             err = str(ex)
-            self.prep, self.single, self.sig = None, None, {}
+            self.prep, self.single, self.single_mono, self.sig = None, None, None, {}
         self._show_signals(reset_view=True)
         self._load_results()
         self.lcd.setText(fmt_lcd(0))
@@ -887,22 +1033,27 @@ class MergeWindow(QDialog):
     def _show_signals(self, reset_view=False):
         """현재 보정값으로 맞춘 신호를 두 파형에 넣는다. 보기·재생 위치는 유지한다(reset_view면 전체 보기)."""
         e = self._entry()
-        if self.prep is not None:
-            rx, tx = merge.apply_offset(self.prep, self.offset_cur)
-            self.sig = {"rx": rx, "tx": tx}
-        keep = None if reset_view else (self.waves["rx"].view if self.waves["rx"].duration else None, self._playhead())
-        for side in ("rx", "tx"):
-            w = self.waves[side]
-            x = self.sig.get(side)
+        sides = self.sides()
+        if self.prep is not None:  # 보정은 상담사로 지정된 파일에 적용한다 (FR-34, FR-48)
+            cust, agent = merge.apply_offset(self.prep, self.offset_cur, self.agent_side())
+            self.sig = {"cust": cust, "agent": agent}
+        elif self.single is not None:
+            self.sig = {merge.side_role(self.single, self.agent_side()): self.single_mono}
+        main = self._main_wave()
+        keep = None if reset_view else (main.view if main.duration else None, self._playhead())
+        for role in ROLES:
+            w = self.waves[role]
+            x = self.sig.get(role)
+            side = sides[role]
             path = getattr(e, side) if e else None
             if x is None:
                 w.set_audio(None, self.rate)
-                self.missing[side].setText(f"⚠ 짝 없음 · {e.key}_{side}.wav 파일이 없습니다" if e and path is None
+                self.missing[role].setText(f"⚠ 짝 없음 · {e.key}_{side}.wav 파일이 없습니다" if e and path is None
                                            else "파일을 읽을 수 없습니다")
-                self.wave_stack[side].setCurrentIndex(1 if e else 0)
+                self.wave_stack[role].setCurrentIndex(1 if e else 0)
             else:
                 w.set_audio(x, self.rate)
-                self.wave_stack[side].setCurrentIndex(0)
+                self.wave_stack[role].setCurrentIndex(0)
         if keep and keep[0]:
             self._set_view(*keep[0])
         if keep and keep[1] is not None:
@@ -912,10 +1063,11 @@ class MergeWindow(QDialog):
 
     def _update_tags(self):
         e = self._entry()
-        for side, no in (("rx", "①"), ("tx", "②")):
+        sides = self.sides()
+        for role in ROLES:  # 라벨에 역할과 실제 파일 쪽을 함께 쓴다 (FR-48)
+            side = sides[role]
             path = getattr(e, side) if e else None
-            ch = "L" if side == "rx" else "R"
-            parts = [f"<b style='color:{SPEAKER_TEXT[side]}'>{no} {SPEAKER[side]}</b> {side} · {ch}"]
+            parts = [f"<b style='color:{SPEAKER_TEXT[role]}'>{ROLE_NO[role]} {ROLE_NAME[role]}</b> {side} · {ROLE_CH[role]}"]
             if path is None:
                 parts.append("파일 없음")
             else:
@@ -923,17 +1075,17 @@ class MergeWindow(QDialog):
                 info = self.infos.get(path)
                 if isinstance(info, wavio.WavInfo):
                     parts.append(f"{info.rate} Hz · {info.bits} bit · {wavio.channel_name(info.channels)}")
-            if side == "tx" and self.prep is not None:
+            if role == "agent" and self.prep is not None:
                 parts.append(f"보정 {fmt_ms(self.offset_cur)}")
-            muted = self.target not in ("both", side)
+            muted = self.target not in ("both", role)
             if muted:
                 parts.append("소리 끔")
-            self.tags[side].setText(" · ".join(parts))
-            c = QColor(SPEAKER_COLOR[side])
+            self.tags[role].setText(" · ".join(parts))
+            c = QColor(SPEAKER_COLOR[role])
             if muted:
                 c.setAlpha(77)  # 재생 대상에서 빠진 채널은 30%로 흐리게 + "소리 끔" 글자
-            self.waves[side].wave_color = c
-            self.waves[side].update()
+            self.waves[role].wave_color = c
+            self.waves[role].update()
         self.overview.update()
 
     def _load_results(self):
@@ -955,29 +1107,42 @@ class MergeWindow(QDialog):
                 note = " · 고쳐 저장함"
             _badge(self.res_badge, "ok", f"✓ 병합 완료 · 보정 {self.offset_rec}ms{note}")
         else:
-            have = []
-            for side in ("rx", "tx"):
-                s, _ = paths.channel_result(f, getattr(e, side).stem)
-                have.append(f"{SPEAKER[side]} {'✓ 있음' if s == 'words' else '⚠ 단어 시간 없음' if s == 'nowords' else '○ 없음'}")
-            self.dialog_text.setPlaceholderText(f"{NO_RESULT}\n\n채널 인식 결과: {' · '.join(have)}")
             _badge(self.res_badge, "none", "○ 결과 없음")
         try:
             self.lbl_res_path.setText(f"{paths.merge_txt_path(f, e.key)}")
         except ValueError:
             self.lbl_res_path.setText("")
-        for side in ("rx", "tx"):
+        self._load_channel_tabs()
+
+    def _load_channel_tabs(self):
+        """[고객 인식]·[상담사 인식] 탭과 미처리 쌍의 채널 결과 안내. 역할에 지정된 파일의 결과를 읽는다 (FR-36, FR-48).
+        대화록 글자는 건드리지 않으므로 화자 지정을 바꿀 때 고치던 대화록이 지워지지 않는다."""
+        e = self._entry()
+        if e is None:
+            return
+        f = self.main.folders
+        sides = self.sides()
+        if e.complete and self.state_of(e) != "done":
+            have = []
+            for role in ROLES:
+                s, _ = paths.channel_result(f, getattr(e, sides[role]).stem)
+                have.append(f"{ROLE_NAME[role]}({sides[role]}) "
+                            f"{'✓ 있음' if s == 'words' else '⚠ 단어 시간 없음' if s == 'nowords' else '○ 없음'}")
+            self.dialog_text.setPlaceholderText(f"{NO_RESULT}\n\n채널 인식 결과: {' · '.join(have)}")
+        for role in ROLES:
+            side = sides[role]
             path = getattr(e, side)
             name = path.name if path is not None else f"{e.key}_{side}.wav"
-            self.ch_note[side].setText(f"ⓘ 읽기 전용 · {SPEAKER[side]} 채널 인식 결과(메인 창과 같은 파일)입니다. "
+            self.ch_note[role].setText(f"ⓘ 읽기 전용 · {ROLE_NAME[role]}({side}) 채널 인식 결과(메인 창과 같은 파일)입니다. "
                                        f"수정은 메인 창에서 {name}을(를) 열어 ② 원본 음성인식 결과에서 합니다.")
             if path is None:
-                self.ch_text[side].setPlainText("")
-                self.ch_path[side].setText("파일 없음")
+                self.ch_text[role].setPlainText("")
+                self.ch_path[role].setText("파일 없음")
                 continue
             t = paths.read_text(paths.full_stt_path(f, path.stem))
-            self.ch_text[side].setPlainText(t or "")
+            self.ch_text[role].setPlainText(t or "")
             s, _ = paths.channel_result(f, path.stem)
-            self.ch_path[side].setText(f"{paths.full_stt_path(f, path.stem)}" + (" · ⚠ 단어 시간(.stt.json) 없음" if s == "nowords" else ""))
+            self.ch_path[role].setText(f"{paths.full_stt_path(f, path.stem)}" + (" · ⚠ 단어 시간(.stt.json) 없음" if s == "nowords" else ""))
 
     def _set_dialog_text(self, text):
         self._loading = True
@@ -1018,21 +1183,40 @@ class MergeWindow(QDialog):
         return merge.valid_offset(self.offset_edit.text())
 
     def _update_offset_badge(self, announce=True):
+        """병합 완료한 쌍에서 보정값·화자 지정이 기록과 다르면 배지로 알린다. 완료 상태(✔)는 그대로 둔다 (FR-34, FR-48)."""
         e = self._entry()
         v = self.offset_value()
-        changed = e is not None and self.state_of(e) == "done" and v is not None and v != self.offset_rec
+        done = e is not None and self.state_of(e) == "done"
+        changed = done and v is not None and v != self.offset_rec
+        a = self.agent_side()
+        side_changed = done and a != self.agent_rec
+        # 둘 다 바뀌면 배지 하나로 합쳐 도구 모음 최소 폭(NFR-07, 1200px 이하)을 지킨다
         self.offset_badge.setVisible(changed)
+        self.offset_badge.setText("⚠ 보정·화자 지정 변경됨(다시 병합 필요)" if changed and side_changed
+                                  else "⚠ 보정 변경됨(다시 병합 필요)")
+        self.side_badge.setVisible(side_changed and not changed)
+        tips = []
         if changed:
-            self.offset_badge.setToolTip(f"기록값 {self.offset_rec}ms → 현재 {v}ms. [대화병합 실행]으로 다시 병합해야 파일에 반영됩니다")
-        if changed and announce:
-            self.message(f"보정 변경됨 · 기록값 {self.offset_rec}ms → 현재 {v}ms · [대화병합 실행]으로 다시 병합해야 파일에 반영됩니다")
+            tips.append(f"보정 기록값 {self.offset_rec}ms → 현재 {v}ms.")
+        if side_changed:
+            tips.append(f"화자 지정 기록: 상담사 = {self.agent_rec} 파일 → 현재: 상담사 = {a} 파일.")
+        tip = " ".join(tips) + " [대화병합 실행]으로 다시 병합해야 파일에 반영됩니다"
+        self.offset_badge.setToolTip(tip)
+        self.side_badge.setToolTip(tip)
+        if announce and (changed or side_changed):
+            what = []
+            if changed:
+                what.append(f"보정 변경됨 · 기록값 {self.offset_rec}ms → 현재 {v}ms")
+            if side_changed:
+                what.append(f"화자 지정 변경됨 · 기록 상담사 {self.agent_rec} → 현재 상담사 {a}")
+            self.message(" · ".join(what) + " · [대화병합 실행]으로 다시 병합해야 파일에 반영됩니다")
 
     # ================= 파형·재생 =================
-    def _sync_from_rx(self, a, b):
-        self._sync(self.waves["tx"], a, b)
+    def _sync_from_cust(self, a, b):
+        self._sync(self.waves["agent"], a, b)
 
-    def _sync_from_tx(self, a, b):
-        self._sync(self.waves["rx"], a, b)
+    def _sync_from_agent(self, a, b):
+        self._sync(self.waves["cust"], a, b)
 
     def _sync(self, other, a, b):
         """한쪽에서 확대·스크롤하면 다른 쪽도 같은 시간 범위를 보인다 (FR-41)."""
@@ -1097,9 +1281,9 @@ class MergeWindow(QDialog):
 
     def _signal(self):
         if self.prep is not None:
-            return merge.play_signal(self.sig["rx"], self.sig["tx"], self.target)
+            return merge.play_signal(self.sig["cust"], self.sig["agent"], self.target)
         if self.single is not None:
-            return self.sig[self.single][:, None]
+            return self.single_mono[:, None]
         return None
 
     def _play_from(self, t):
@@ -1203,11 +1387,11 @@ class MergeWindow(QDialog):
     def _target_both(self):
         self.set_target("both")
 
-    def _target_rx(self):
-        self.set_target("rx")
+    def _target_cust(self):
+        self.set_target("cust")
 
-    def _target_tx(self):
-        self.set_target("tx")
+    def _target_agent(self):
+        self.set_target("agent")
 
     def next_tab(self):
         self.tabs.setCurrentIndex((self.tabs.currentIndex() + 1) % self.tabs.count())
@@ -1312,7 +1496,7 @@ class MergeWindow(QDialog):
 
     def _needs_server(self, e, force):
         f = self.main.folders
-        return any(side in force or paths.channel_result(f, getattr(e, side).stem)[0] == "none" for side in ("rx", "tx"))
+        return any(side in force or paths.channel_result(f, getattr(e, side).stem)[0] == "none" for side in merge.SIDES)
 
     def run_or_stop(self):
         if self.job is not None:
@@ -1322,7 +1506,7 @@ class MergeWindow(QDialog):
         self.run_pair()
 
     def run_pair(self):
-        """[대화병합 실행] (FR-34~FR-39): 병합 음성 저장 → 채널 결과 확보 → 대화록 저장."""
+        """[대화병합 실행] (FR-34~FR-39, FR-47): 병합 음성 저장(생성 옵션을 켰을 때) → 채널 결과 확보 → 대화록 저장."""
         e = self._entry()
         if e is None or self.job is not None:
             return
@@ -1336,22 +1520,34 @@ class MergeWindow(QDialog):
         if self._blocked():
             return
         f = self.main.folders
-        wav = paths.merge_wav_path(f, e.key)
-        if wav.exists():
+        channels = self.wav_channels()
+        agent = self.agent_side()
+        if self.state_of(e) == "done":  # 다시 병합 확인은 완료 상태(대화록 두 파일) 기준 (FR-39, FR-47)
             edited = self.dirty or "고쳐 저장함" in self.res_badge.text()
-            text = (f"{e.key}.merge.wav가 이미 있습니다. 다시 병합하면 병합 음성과 대화록을 새로 만들어 덮어씁니다.\n\n{wav}\n\n"
+            wav = paths.merge_wav_path(f, e.key)
+            files = f"{paths.merge_txt_path(f, e.key)}\n{paths.merge_json_path(f, e.key)}"
+            if channels:
+                head = (f"{e.key}는 이미 병합했습니다. 다시 병합하면 병합 음성({CH_NAMES[channels]})과 대화록을 "
+                        f"새로 만들어 덮어씁니다.\n\n{wav}\n{files}\n\n")
+            else:
+                head = (f"{e.key}는 이미 병합했습니다. 다시 병합하면 대화록을 새로 만들어 덮어씁니다. "
+                        f"병합 Wav는 만들지 않으며 이미 있는 {e.key}.merge.wav는 그대로 둡니다.\n\n{files}\n\n")
+            text = (head
                     + ("✎ 고친 대화록도 새로 만든 것으로 바뀝니다." if edited else "대화록을 고친 적이 있어도 새로 만든 것으로 바뀝니다.")
-                    + f"\n\n보정 {self.offset_rec}ms → {off}ms · 채널 인식 결과는 다시 인식하지 않고 씁니다 · "
+                    + f"\n\n보정 {self.offset_rec}ms → {off}ms"
+                    + (f" · 상담사 파일 {self.agent_rec} → {agent}" if agent != self.agent_rec else f" · 상담사 파일 {agent}")
+                    + " · 채널 인식 결과는 다시 인식하지 않고 씁니다 · "
                       "원본 _rx.wav·_tx.wav는 바꾸지 않습니다\n\n" + LOST_NOTE)
             if not ask_yes_no(self, "다시 병합", text, "다시 병합"):
                 self.message("다시 병합하지 않았습니다 · 파일을 바꾸지 않았습니다")
                 return
         force = set()
-        for side in ("rx", "tx"):
+        for side in merge.SIDES:
             stem = getattr(e, side).stem
             if paths.channel_result(f, stem)[0] == "nowords":
-                text = (f"{SPEAKER[side]} 채널 결과 {stem}.stt.txt는 있으나 단어 시간(.stt.json)이 없어 대화록을 만들 수 없습니다. "
-                        f"{SPEAKER[side]} 채널을 다시 인식해 기존 문장을 덮어쓸까요? 메인 창 ②에서 고친 문장도 새 인식 결과로 바뀝니다.")
+                name = merge.side_label(side, agent)
+                text = (f"{name} 채널 결과 {stem}.stt.txt는 있으나 단어 시간(.stt.json)이 없어 대화록을 만들 수 없습니다. "
+                        f"{name} 채널을 다시 인식해 기존 문장을 덮어쓸까요? 메인 창 ②에서 고친 문장도 새 인식 결과로 바뀝니다.")
                 if not ask_yes_no(self, "단어 시간 없는 채널 결과", text, "다시 인식해 덮어쓰기"):
                     self.message("처리를 멈췄습니다 · 단어 시간 없는 채널 결과를 그대로 둡니다")
                     return
@@ -1361,7 +1557,8 @@ class MergeWindow(QDialog):
             self.message(got[1], error=True)
             return
         self.dirty = False
-        self._start_job("single", [MergeTask(e, off, write_wav=True, force=frozenset(force), fail_nowords=False)], got)
+        self._start_job("single", [MergeTask(e, off, merge_run=True, wav_channels=channels, force=frozenset(force),
+                                             fail_nowords=False, agent_side=agent)], got)
 
     def rerecognize(self):
         """[다시 인식] (FR-37, D-02·D-03): 병합 완료 쌍에서 두 채널을 새로 인식하고 대화록을 다시 만든다. 보정은 기록값."""
@@ -1375,7 +1572,10 @@ class MergeWindow(QDialog):
         text = ("두 채널을 새로 인식해 채널 결과 파일을 덮어쓰고, 대화록을 다시 만들어 저장합니다.\n\n" + files +
                 "\n\n메인 창 ② 원본 음성인식 결과에도 새 결과가 보입니다. 고친 대화록은 새로 만든 것으로 바뀝니다.\n"
                 "중지하거나 인식이 실패하면 채널 결과 파일과 대화록을 그대로 둡니다(✔ 병합 완료 유지) · "
-                "병합 음성은 바꾸지 않습니다 · 보정은 기록값을 씁니다")
+                "병합 음성은 바꾸지 않습니다 · 보정은 기록값을 씁니다"
+                + (f"\n\n⚠ 화자 지정은 현재 값(상담사 = {self.agent_side()} 파일)을 씁니다. 기록({self.agent_rec})과 다르며, "
+                   "병합 음성은 바꾸지 않으므로 병합 음성에도 반영하려면 [대화병합 실행]으로 다시 병합하세요"
+                   if self.agent_side() != self.agent_rec else ""))
         if not ask_yes_no(self, "다시 인식", text, "다시 인식"):
             return
         got = self.main._stt_config()
@@ -1383,12 +1583,12 @@ class MergeWindow(QDialog):
             self.message(got[1], error=True)
             return
         self.dirty = False
-        self._start_job("rerec", [MergeTask(e, self.offset_rec, write_wav=False, force=frozenset({"rx", "tx"}),
-                                            fail_nowords=False, commit_at_end=True)], got)
+        self._start_job("rerec", [MergeTask(e, self.offset_rec, merge_run=False, wav_channels=0, force=frozenset(merge.SIDES),
+                                            fail_nowords=False, commit_at_end=True, agent_side=self.agent_side())], got)
 
     def choose_batch_mode(self, n_todo, n_done, n_nopair):
         """일괄 처리 선택 창. 'todo' / 'all' / None(취소)."""
-        dlg = BatchChoiceDialog(self.main.folders.src, n_todo, n_done, n_nopair, self)
+        dlg = BatchChoiceDialog(self.main.folders.src, n_todo, n_done, n_nopair, self, self.wav_channels(), self.agent_side())
         return dlg.mode() if dlg.exec() == QDialog.DialogCode.Accepted else None
 
     def start_batch(self):
@@ -1404,9 +1604,13 @@ class MergeWindow(QDialog):
         mode = self.choose_batch_mode(n_todo, n_done, n_nopair)
         if mode is None:
             return
+        channels = self.wav_channels()
+        agent = self.agent_side()
         if mode == "all" and n_done:
+            what = (f"병합 음성({CH_NAMES[channels]})과 대화록을 덮어씁니다" if channels
+                    else "대화록을 덮어씁니다. 병합 Wav는 만들지 않으며 이미 있는 .merge.wav는 그대로 둡니다")
             if not ask_yes_no(self, "처리한 쌍도 다시 처리",
-                              f"병합 완료한 {n_done}쌍의 병합 음성과 대화록을 덮어씁니다. 고친 대화록도 새로 만든 것으로 바뀝니다. "
+                              f"병합 완료한 {n_done}쌍의 {what}. 고친 대화록도 새로 만든 것으로 바뀝니다. "
                               "쌍마다 다시 묻지 않습니다. 중지하거나 실패한 쌍은 이전 대화록이 남지 않고 ○ 미처리가 됩니다. "
                               "계속할까요?", "다시 처리"):
                 return
@@ -1418,12 +1622,14 @@ class MergeWindow(QDialog):
             elif st == "done" and mode == "todo":
                 skipped.append((e.key, "이미 처리함"))
             else:
-                tasks.append(MergeTask(e, paths.merge_offset(f, e.key), write_wav=True, fail_nowords=True))
+                tasks.append(MergeTask(e, paths.merge_offset(f, e.key), merge_run=True, wav_channels=channels, fail_nowords=True,
+                                       agent_side=agent))
         self._start_job("batch", tasks, self.main._stt_config(), skipped)
 
     def _start_job(self, kind, tasks, got, skipped=()):
         self.player.stop()
         self.job_kind = kind
+        self._job_wav = any(t.wav_channels for t in tasks)  # 완료 메시지에 .merge.wav를 말할지
         job = MergeJob(self.main.folders, tasks, self.main.stt_factory, got, self.main._workers, skipped, self.main)
         job.progressed.connect(self._on_job_progress)
         job.pairDone.connect(self._on_pair_done)
@@ -1454,7 +1660,7 @@ class MergeWindow(QDialog):
                 if e.key in (prev, info["key"]):
                     self._item_text(i)
             self._filter()
-        stage, side = info["stage"], info["side"]
+        stage, side = info["stage"], info.get("role")  # 단계 번호는 역할 기준(2/4 고객, 3/4 상담사), 글자에 파일 쪽 (FR-48)
         no = STEP_NO.get(side) or (4 if stage.startswith("대화록") else 1)
         pct = int(round(info["ratio"] * 100))
         # "3/4"가 쌍 개수로 읽히지 않게 단계임을 밝히고, 일괄 처리면 몇 번째 쌍인지 앞에 붙인다.
@@ -1497,6 +1703,7 @@ class MergeWindow(QDialog):
         e = self._entry()
         if e is not None:
             self.offset_rec = paths.merge_offset(self.main.folders, e.key) if e.complete else 0
+            self.agent_rec = paths.merge_agent_side(self.main.folders, e.key) if e.complete else merge.DEFAULT_AGENT_SIDE
             self._load_results()
         if kind == "batch":
             self.last_batch_result = result
@@ -1519,7 +1726,8 @@ class MergeWindow(QDialog):
         else:
             self.tabs.setCurrentIndex(0)
             what = "다시 인식 완료" if kind == "rerec" else "대화 병합 완료"
-            self.message(f"{e.key} {what} · .merge.wav · .merge.stt.txt · .merge.stt.json 저장"
+            made = kind == "single" and self._job_wav  # 실제로 쓴 파일만 말한다 (FR-47)
+            self.message(f"{e.key} {what} · " + (".merge.wav · " if made else "") + ".merge.stt.txt · .merge.stt.json 저장"
                          + (" · 문장 없음" if not self.dialog_text.toPlainText().strip() else ""))
         self._update_offset_badge(announce=False)  # 중지·실패 이유 메시지를 덮지 않는다 (dm-4)
         self._update_controls()
@@ -1540,13 +1748,19 @@ class MergeWindow(QDialog):
         if e is not None and not e.complete:
             self.btn_run.setToolTip(f"짝 없음: {e.key}_{e.missing}.wav 파일이 없습니다")
         else:
-            self.btn_run.setToolTip("병합 음성 저장 → 채널 인식 결과 확보 → 대화록 저장 (F5)")
+            self.btn_run.setToolTip(("병합 음성 저장 → " if self.chk_wav.isChecked() else "")
+                                    + "채널 인식 결과 확보 → 대화록 저장 (F5)")
         self.btn_rerec.setEnabled(not busy and paired and st == "done")
         self.btn_rerec.setToolTip("두 채널을 새로 인식해 채널 결과와 대화록을 다시 만듭니다 (Ctrl+F5)" if st == "done"
                                   else "병합 완료한 쌍에서만 씁니다")
         self.btn_batch.setEnabled(not busy and bool(self.entries))
         self.offset_edit.setEnabled(not busy and paired)
         self.pacing.setEnabled(not busy)
+        self.chk_wav.setEnabled(not busy)               # 처리 중에는 바꾸지 않는다 (FR-47)
+        for b in self.wav_ch.values():
+            b.setEnabled(not busy and self.chk_wav.isChecked())
+        for b in self.agent_btn.values():               # 화자 지정도 처리 중에는 바꾸지 않는다 (FR-48)
+            b.setEnabled(not busy)
         for w in (self.btn_prev, self.btn_next, self.pair_list):
             w.setEnabled(not busy and bool(self.entries))
         self.dialog_text.setReadOnly(busy or st != "done")  # 대화록 편집은 결과가 있을 때만 (FR-40, dm-3)

@@ -224,7 +224,8 @@ def test_folder_dialog_requires_source(qtbot, tmp_path):
     dlg.accept()
     assert dlg.result() == 0 and "필수" in dlg.src_hint.text()
     dlg.src.setText(str(tmp_path))
-    assert list(dlg.edits) == ["full", "wav", "part_txt", "auto_wav", "auto_txt", "merge_wav", "merge_txt"]  # v0.2.0 FR-02: 7곳
+    assert list(dlg.edits) == ["full", "wav", "part_txt", "auto_wav", "auto_txt", "merge_wav", "merge_txt",
+                               "codec_wav"]  # v0.2.0 FR-02: 7곳 + v0.3.0 FR-49: 코덱 변환 Wav
     assert dlg.edits["wav"].placeholderText() == f"비우면: {tmp_path}\\manual-part-wav"
     assert dlg.edits["auto_txt"].placeholderText() == f"비우면: {tmp_path}\\auto-part-stt"
     dlg.edits["wav"].setText(str(tmp_path / "W"))
@@ -234,6 +235,25 @@ def test_folder_dialog_requires_source(qtbot, tmp_path):
     f = dlg.folders()
     assert f.wav_dir == tmp_path / "W" and f.part_txt_dir == tmp_path / "manual-part-stt" and f.full_dir == tmp_path / "full-stt"
     assert f.auto_wav_dir == tmp_path / "AW" and f.auto_txt_dir == tmp_path / "auto-part-stt"
+
+
+def test_folder_dialog_codec_wav_row(qtbot, tmp_path):
+    """FR-49: 저장 폴더 창의 '코덱 변환 Wav' 칸 — 비우면 원본\\codec-wav 안내, 지정하면 저장, 다시 열면 복원."""
+    from PySide6.QtWidgets import QLabel
+    dlg = dialogs.FolderDialog(Folders(src=str(tmp_path)), None)
+    qtbot.addWidget(dlg)
+    assert dlg.edits["codec_wav"].placeholderText() == f"비우면: {tmp_path}\\codec-wav"
+    assert "코덱 변환 Wav" in [w.text() for w in dlg.findChildren(QLabel)]
+    assert dlg.folders().codec_wav == "" and dlg.folders().codec_wav_dir == tmp_path / "codec-wav"
+    dlg.edits["codec_wav"].setText(str(tmp_path / "C"))
+    dlg.accept()
+    assert dlg.result() == 1 and dlg.folders().codec_wav_dir == tmp_path / "C"
+    again = dialogs.FolderDialog(dlg.folders(), None)
+    qtbot.addWidget(again)
+    assert again.edits["codec_wav"].text() == str(tmp_path / "C")
+    again.edits["codec_wav"].setText(str(tmp_path))                  # 원본 음성 폴더와 같아도 된다
+    again.accept()
+    assert again.result() == 1
 
 
 def test_drawer_filter(win, qtbot):

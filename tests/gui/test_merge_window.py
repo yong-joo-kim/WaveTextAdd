@@ -2,6 +2,7 @@
 import json
 import time
 
+import numpy as np
 import pytest
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QMessageBox
@@ -9,6 +10,7 @@ from PySide6.QtWidgets import QMessageBox
 from tests.gui.test_main_window import FakeWorker
 from wavetextadd import config, paths
 from wavetextadd.audio import wavio
+from wavetextadd.stt import dialog
 from wavetextadd.paths import Folders
 from wavetextadd.ui import dialogs, merge_window
 from wavetextadd.ui.main_window import MainWindow
@@ -101,10 +103,10 @@ def test_menu_f7_opens_modal_with_pairs(mw, qtbot):
     assert "짝 없음" in d.pair_list.item(2).text() and "_rx.wav 없음" in d.pair_list.item(2).text()
     pick(d, "k3")
     assert not d.btn_run.isEnabled() and not d.btn_rerec.isEnabled() and not d.offset_edit.isEnabled()
-    assert d.wave_stack["rx"].currentIndex() == 1                         # 없는 채널 칸 경고
+    assert d.wave_stack["cust"].currentIndex() == 1                         # 없는 채널 칸 경고
     pick(d, "k1")
     assert d.btn_run.isEnabled() and not d.btn_rerec.isEnabled()         # 미처리 쌍은 [다시 인식] 끔 (D-02)
-    assert d.waves["rx"].duration == pytest.approx(6.0) and d.waves["tx"].duration == pytest.approx(6.0)
+    assert d.waves["cust"].duration == pytest.approx(6.0) and d.waves["agent"].duration == pytest.approx(6.0)
 
 
 def test_requires_source_folder(mw, qtbot):
@@ -138,7 +140,7 @@ def test_run_pair_writes_files_and_shows_tabs(mw, qtbot):
     assert len(FakeWorker.calls) == 2                                      # 고객 → 상담사 차례로 인식
     assert all(c.cfg["result"]["word_alignment"] for c in FakeWorker.calls)
     wav = wavio.read_info(paths.merge_wav_path(f, "k1"))
-    assert (wav.channels, wav.rate, wav.sampwidth) == (2, 8000, 2)
+    assert (wav.channels, wav.rate, wav.sampwidth) == (1, 8000, 2)            # 기본값: 생성·모노 (FR-47, v0.3.0)
     text = paths.merge_txt_path(f, "k1").read_text(encoding="utf-8")
     lines = text.splitlines()
     assert lines[0] == "[00:00.00] 고객: w0" and lines[1] == "[00:00.00] 상담사: w0"   # 같은 시각이면 고객 먼저
@@ -147,7 +149,7 @@ def test_run_pair_writes_files_and_shows_tabs(mw, qtbot):
     assert paths.read_text(paths.full_stt_path(f, "k1_rx")) == "인식된 문장입니다"        # 메인 ②와 같은 파일
     assert d.state_of(d.entries[0]) == "done" and d.pair_list.item(0).text().startswith("✔")
     assert d.tabs.currentIndex() == 0 and d.dialog_text.toPlainText() == text
-    assert d.ch_text["rx"].toPlainText() == "인식된 문장입니다" and d.ch_text["rx"].isReadOnly()
+    assert d.ch_text["cust"].toPlainText() == "인식된 문장입니다" and d.ch_text["cust"].isReadOnly()
     assert "병합 완료" in d.res_badge.text() and d.btn_rerec.isEnabled()
     assert not any(p.name.endswith(".tmp") for p in f.merge_wav_dir.iterdir())
     # 원본 rx/tx는 바뀌지 않는다 (NFR-09)
@@ -166,7 +168,7 @@ def test_rerun_reuses_channel_results_no_server(mw, qtbot):
     mw.answers["yes_no"] = True
     d.offset_edit.setText("500")
     assert d.offset_badge.isVisibleTo(d)                                  # 보정 변경됨(다시 병합 필요)
-    assert d.waves["tx"].duration == pytest.approx(6.5)                   # 상담사 파형이 오른쪽으로 이동
+    assert d.waves["agent"].duration == pytest.approx(6.5)                   # 상담사 파형이 오른쪽으로 이동
     run(d, qtbot)
     assert len(FakeWorker.calls) == n                                     # 채널 결과 재사용, 서버 요청 0회
     rec = paths.load_merge_record(mw.folders, "k1")
@@ -217,26 +219,26 @@ def test_line_click_moves_playhead(mw, qtbot):
     run(d, qtbot)
     k = next(i for i, t in enumerate(d._line_times) if t and t > 2)
     assert d.click_line(k)
-    assert d.waves["rx"].playhead == pytest.approx(d._line_times[k]) == d.waves["tx"].playhead
+    assert d.waves["cust"].playhead == pytest.approx(d._line_times[k]) == d.waves["agent"].playhead
     d.dialog_text.setPlainText("시각 없는 줄\n" + d.dialog_text.toPlainText())
-    before = d.waves["rx"].playhead
-    assert not d.click_line(0) and d.waves["rx"].playhead == before
+    before = d.waves["cust"].playhead
+    assert not d.click_line(0) and d.waves["cust"].playhead == before
 
 
 def test_waveforms_zoom_in_sync(mw, qtbot):
     d = open_merge(mw, qtbot)
     pick(d, "k1")
-    d.waves["rx"].set_view(1.0, 2.0)
-    assert d.waves["tx"].view == pytest.approx((1.0, 2.0))
+    d.waves["cust"].set_view(1.0, 2.0)
+    assert d.waves["agent"].view == pytest.approx((1.0, 2.0))
     d.zoom_all()
-    assert d.waves["tx"].view == pytest.approx((0.0, 6.0))
+    assert d.waves["agent"].view == pytest.approx((0.0, 6.0))
 
 
 def test_target_switch_updates_tags(mw, qtbot):
     d = open_merge(mw, qtbot)
     pick(d, "k1")
     d._sc["Ctrl+2"].activated.emit()
-    assert d.target == "rx" and "소리 끔" in d.tags["tx"].text() and "소리 끔" not in d.tags["rx"].text()
+    assert d.target == "cust" and "소리 끔" in d.tags["agent"].text() and "소리 끔" not in d.tags["cust"].text()
     assert d._signal().shape[1] == 1
     d._sc["Ctrl+1"].activated.emit()
     assert d.target == "both" and d._signal().shape[1] == 2
@@ -486,8 +488,8 @@ def test_dm2_silent_channels_are_ok(mw, qtbot, monkeypatch):
 def test_dm2_dm3_note_names_and_todo_readonly(mw, qtbot):
     d = open_merge(mw, qtbot)
     pick(d, "k2")
-    assert "k2_rx.wav" in d.ch_note["rx"].text() and "k2_tx.wav" in d.ch_note["tx"].text()
-    assert "{키}" not in d.ch_note["rx"].text()
+    assert "k2_rx.wav" in d.ch_note["cust"].text() and "k2_tx.wav" in d.ch_note["agent"].text()
+    assert "{키}" not in d.ch_note["cust"].text()
     assert d.dialog_text.isReadOnly()                                      # 미처리 쌍은 대화록 편집 금지
     d.dirty = True
     assert not d.save_dialog() and not paths.merge_txt_path(mw.folders, "k2").exists()
@@ -556,7 +558,7 @@ def test_fr43_current_line_highlight_while_playing(mw, qtbot, fake_play):
     assert d._line_times[k] == 1.0 and d._line_times[k - 1] == 1.0 and d._line_times[k + 1] == 1.5  # 시각 ≤ 재생 위치인 마지막 줄
     assert k == max(i for i, t in enumerate(d._line_times) if t is not None and t <= 1.2)
     assert d.dialog_text.extraSelections() and d.dialog_text.cur_line == k
-    assert DialogEditSpeaker(d, k) in ("rx", "tx")
+    assert DialogEditSpeaker(d, k) in ("cust", "agent")
 
 
 def DialogEditSpeaker(d, k):
@@ -574,8 +576,8 @@ def test_nfr04_allowed_and_blocked_during_batch(mw, qtbot, monkeypatch, fake_pla
     # 허용: 재생·파형 보기·검색·필터·탭 전환 (D-09)
     d.toggle_play()
     assert fp.playing
-    d.waves["rx"].set_view(1.0, 2.0)
-    assert d.waves["tx"].view == pytest.approx((1.0, 2.0))
+    d.waves["cust"].set_view(1.0, 2.0)
+    assert d.waves["agent"].view == pytest.approx((1.0, 2.0))
     d.search.setText("k3")
     assert [d.pair_list.item(i).isHidden() for i in range(3)] == [True, True, False]
     d.search.setText("")
@@ -733,3 +735,360 @@ def test_first_stage_label_single_vs_rerecognize(mw, qtbot):
     d.rerecognize()
     qtbot.waitUntil(lambda: d.job is None, timeout=8000)
     assert "단계 1/4 · 음성 준비" in seen and not any("병합 음성 저장" in t for t in seen)
+
+
+# ---------- 병합 Wav 생성 옵션 (FR-47, v0.3.0) ----------
+def test_fr47_default_options_make_mono_wav(mw, qtbot):
+    """기본값은 생성·모노: 두 채널을 더한 1채널 .merge.wav, 기록에 생성 여부·채널 수."""
+    d = open_merge(mw, qtbot)
+    assert d.chk_wav.isChecked() and d.wav_ch["mono"].isChecked() and not d.wav_ch["stereo"].isChecked()
+    assert d.wav_ch["mono"].isEnabled() and d.wav_options() == {"make_wav": True, "wav_channels": "mono"}
+    assert d.merge_options() == {"make_wav": True, "wav_channels": "mono", "agent_side": "tx"}
+    pick(d, "k1")
+    run(d, qtbot)
+    f = mw.folders
+    e = d.entries[0]
+    m = wavio.read(paths.merge_wav_path(f, "k1"))
+    rx, tx = wavio.read(e.rx).samples[:, 0], wavio.read(e.tx).samples[:, 0]
+    assert m.info.channels == 1 and m.info.sampwidth == 2 and m.rate == 8000
+    expect = np.clip(rx.astype(np.float64) + tx, -1, 1)
+    assert np.max(np.abs(m.samples[:, 0] - expect)) <= 1.5 / 32768          # 더하기(평균 아님) 후 16비트 양자화
+    rec = paths.load_merge_record(f, "k1")
+    assert rec["wav"] == {"made": True, "channels": 1}
+    assert ".merge.wav · .merge.stt.txt · .merge.stt.json 저장" in d.msg.text()
+
+
+def test_fr47_stereo_saved_restored_and_used(mw, qtbot, tmp_path):
+    d = open_merge(mw, qtbot)
+    d.wav_ch["stereo"].click()
+    assert mw.cfg["merge"] == {"make_wav": True, "wav_channels": "stereo", "agent_side": "tx"}
+    assert config.load()["merge"] == {"make_wav": True, "wav_channels": "stereo", "agent_side": "tx"}   # config.local.json에 저장
+    pick(d, "k1")
+    run(d, qtbot)
+    assert wavio.read_info(paths.merge_wav_path(mw.folders, "k1")).channels == 2   # L 고객, R 상담사
+    assert paths.load_merge_record(mw.folders, "k1")["wav"] == {"made": True, "channels": 2}
+    d.reject()
+    # 다음 실행: 저장한 값으로 창을 연다
+    w2 = MainWindow(config.load(), stt_factory=FakeWorker)
+    qtbot.addWidget(w2)
+    d2 = merge_window.MergeWindow(w2)
+    assert d2.chk_wav.isChecked() and d2.wav_ch["stereo"].isChecked() and d2.wav_channels() == 2
+
+
+def test_fr47_no_wav_keeps_existing_and_is_done(mw, qtbot, monkeypatch):
+    """생성 끔: .merge.wav를 만들지 않고(있던 것은 그대로) 대화록 두 파일만으로 ✔, 1단계는 '음성 준비'."""
+    f = mw.folders
+    d = open_merge(mw, qtbot)
+    d.chk_wav.click()
+    assert not d.chk_wav.isChecked() and not d.wav_ch["mono"].isEnabled() and not d.wav_ch["stereo"].isEnabled()
+    assert config.load()["merge"] == {"make_wav": False, "wav_channels": "mono", "agent_side": "tx"}
+    assert d.wav_channels() == 0
+    pick(d, "k2")
+    seen = []
+    d.lbl_step.setText = lambda t, fn=d.lbl_step.setText: (seen.append(t), fn(t))[1]
+    run(d, qtbot)
+    assert not paths.merge_wav_path(f, "k2").exists()
+    assert paths.merge_txt_path(f, "k2").is_file() and paths.merge_json_path(f, "k2").is_file()
+    assert paths.merge_done(f, "k2") and d.state_of(d.entries[1]) == "done" and d.pair_list.item(1).text().startswith("✔")
+    assert "단계 1/4 · 음성 준비" in seen and not any("병합 음성 저장" in t for t in seen)
+    assert paths.load_merge_record(f, "k2")["wav"] == {"made": False, "channels": None}
+    assert "대화 병합 완료 · .merge.stt.txt · .merge.stt.json 저장" in d.msg.text() and ".merge.wav" not in d.msg.text()
+    # 이미 있는 .merge.wav는 지우거나 바꾸지 않는다
+    old = paths.merge_wav_path(f, "k1")
+    wavio.write(old, np.zeros((800, 2), np.float32), 8000, 2)
+    before = old.read_bytes()
+    pick(d, "k1")
+    run(d, qtbot)
+    assert old.read_bytes() == before and paths.merge_done(f, "k1")
+    # 다시 병합 확인: 완료 상태 기준, 병합 음성을 덮어쓴다는 말 없음
+    texts = []
+    monkeypatch.setattr(merge_window, "ask_yes_no", lambda parent, title, text, yes: (texts.append((title, text)), False)[1])
+    d.run_pair()
+    assert texts[0][0] == "다시 병합" and "병합 음성(" not in texts[0][1] and "그대로 둡니다" in texts[0][1]
+    assert old.read_bytes() == before
+    d.reject()
+    qtbot.waitUntil(lambda: not d.isVisible(), timeout=2000)
+    names = [p.name for p in mw.sources]
+    txt = {n: mw.file_list.item(i).text() for i, n in enumerate(names)}
+    assert txt["k2_rx.wav"].endswith("병합 ✔") and txt["k2_tx.wav"].endswith("병합 ✔")   # Wav 없어도 ✔ (FR-46)
+
+
+def test_fr47_remerge_confirm_uses_done_state(mw, qtbot, monkeypatch):
+    """.merge.wav만 있고 대화록이 없으면(미처리) 묻지 않고, 완료 쌍은 채널 이름을 넣어 묻는다."""
+    f = mw.folders
+    wavio.write(paths.merge_wav_path(f, "k1"), np.zeros((800, 2), np.float32), 8000, 2)
+    d = open_merge(mw, qtbot)
+    pick(d, "k1")
+    mw.answers["asked"].clear()
+    run(d, qtbot)
+    assert mw.answers["asked"] == [] and paths.merge_done(f, "k1")
+    texts = []
+    monkeypatch.setattr(merge_window, "ask_yes_no", lambda parent, title, text, yes: (texts.append(text), False)[1])
+    d.run_pair()
+    assert "병합 음성(모노)과 대화록을 새로 만들어 덮어씁니다" in texts[0]
+
+
+def test_fr47_options_disabled_while_busy(mw, qtbot):
+    mw.stt_factory = SlowWorker
+    d = open_merge(mw, qtbot)
+    pick(d, "k1")
+    d.run_pair()
+    qtbot.waitUntil(lambda: d.job is not None and d.busy_key == "k1", timeout=2000)
+    assert not d.chk_wav.isEnabled() and not d.wav_ch["mono"].isEnabled() and not d.wav_ch["stereo"].isEnabled()
+    d.stop_job()
+    qtbot.waitUntil(lambda: d.job is None, timeout=2000)
+    assert d.chk_wav.isEnabled() and d.wav_ch["mono"].isEnabled()
+
+
+def test_fr47_batch_without_wav(mw, qtbot, monkeypatch):
+    """일괄 처리도 같은 옵션을 쓴다: 생성 끔이면 .merge.wav 없이 대화록만, 모두 ✔."""
+    d = open_merge(mw, qtbot)
+    d.chk_wav.click()
+    monkeypatch.setattr(d, "choose_batch_mode", lambda *a: "todo")
+    d.start_batch()
+    qtbot.waitUntil(lambda: d.job is None, timeout=8000)
+    f = mw.folders
+    assert d.last_batch_result["ok"] == ["k1", "k2"]
+    assert not f.merge_wav_dir.exists() or not any(f.merge_wav_dir.iterdir())
+    assert paths.merge_done_keys(f) == {"k1", "k2"}
+    # 처리한 쌍도 다시 처리: 확인 문구에 Wav를 만들지 않는다고 적는다
+    texts = []
+    monkeypatch.setattr(merge_window, "ask_yes_no", lambda parent, title, text, yes: (texts.append(text), False)[1])
+    monkeypatch.setattr(d, "choose_batch_mode", lambda *a: "all")
+    d.start_batch()
+    assert "병합 Wav는 만들지 않으며" in texts[0] and "병합 음성(" not in texts[0]
+
+
+# ---------- 화자 지정: 상담사 파일 tx | rx (FR-48, v0.3.0) ----------
+def _half_tx(mw, key="k1"):
+    """tx 파일을 rx의 절반 크기로 바꿔 두 채널을 구별할 수 있게 한다. (rx, tx) 표본을 돌려준다."""
+    src = mw.folders.src
+    from pathlib import Path
+    rx = wavio.read(Path(src) / f"{key}_rx.wav")
+    tx = (rx.samples * 0.5).astype(np.float32)
+    wavio.write(Path(src) / f"{key}_tx.wav", tx, rx.rate, 2, replace=True)
+    return rx.samples[:, 0], wavio.read(Path(src) / f"{key}_tx.wav").samples[:, 0]
+
+
+def _words(prefix, n=3, t0=0.0):
+    return [{"word": f"{prefix}{i}", "start": t0 + i * 0.5, "end": t0 + i * 0.5 + 0.3} for i in range(n)]
+
+
+def test_fr48_default_tx_is_agent_and_record(mw, qtbot):
+    """기본값 tx = 상담사: 예전과 같은 대화록(rx = 고객), 기록에 agent_side 'tx'."""
+    f = mw.folders
+    d = open_merge(mw, qtbot)
+    assert d.agent_btn["tx"].isChecked() and not d.agent_btn["rx"].isChecked() and d.agent_side() == "tx"
+    assert d.sides() == {"cust": "rx", "agent": "tx"}
+    paths.save_channel_result(f, "k1_rx", "고객 문장", _words("r", t0=1.0))
+    paths.save_channel_result(f, "k1_tx", "상담사 문장", _words("t"))
+    pick(d, "k1")
+    assert "① 고객</b> rx · L" in d.tags["cust"].text() and "② 상담사</b> tx · R" in d.tags["agent"].text()
+    run(d, qtbot)
+    assert FakeWorker.calls == []                                         # 채널 결과 재사용 · 서버 요청 없음
+    expect = dialog.build(_words("r", t0=1.0), _words("t"), 0)[1]       # 예전 규칙: 첫 인자 rx = 고객
+    assert paths.read_text(paths.merge_txt_path(f, "k1")) == expect
+    assert expect.startswith("[00:00.00] 상담사: t0") and "고객: r0" in expect
+    rec = paths.load_merge_record(f, "k1")
+    assert rec["agent_side"] == "tx" and {w["speaker"] for w in rec["words"]} == {"rx", "tx"}
+    assert paths.merge_agent_side(f, "k1") == "tx" and not d.side_badge.isVisibleTo(d)
+
+
+def test_fr48_rx_agent_roles_offset_stereo_dialog_tabs(mw, qtbot):
+    """rx = 상담사: 보정은 rx에, 스테레오 L = 고객(tx)·R = 상담사(rx), 대화록 화자·결과 탭·파형 라벨이 역할 기준."""
+    f = mw.folders
+    rx, tx = _half_tx(mw)
+    paths.save_channel_result(f, "k1_rx", "알엑스 문장", _words("r", t0=1.0))
+    paths.save_channel_result(f, "k1_tx", "티엑스 문장", _words("t"))
+    d = open_merge(mw, qtbot)
+    pick(d, "k1")
+    d.set_agent_side("rx")
+    assert d.agent_side() == "rx" and d.sides() == {"cust": "tx", "agent": "rx"}
+    assert "① 고객</b> tx · L" in d.tags["cust"].text() and "② 상담사</b> rx · R" in d.tags["agent"].text()
+    assert d.ch_text["cust"].toPlainText() == "티엑스 문장" and d.ch_text["agent"].toPlainText() == "알엑스 문장"
+    assert "k1_tx.wav" in d.ch_note["cust"].text() and "k1_rx.wav" in d.ch_note["agent"].text()
+    assert d.tabs.tabText(1) == "고객 인식" and d.tabs.tabText(2) == "상담사 인식"
+    d.offset_edit.setText("500")                                           # 상담사(rx) 앞에 0.5초 무음
+    assert d.waves["agent"].duration == pytest.approx(6.5) and "보정 +500ms" in d.tags["agent"].text()
+    assert np.allclose(d.sig["cust"][:len(tx)], tx) and np.allclose(d.sig["agent"][4000:4000 + len(rx)], rx)
+    d.wav_ch["stereo"].click()
+    run(d, qtbot)
+    assert FakeWorker.calls == []                                         # 채널 결과는 파일 이름 기준이라 그대로 재사용
+    m = wavio.read(paths.merge_wav_path(f, "k1"))
+    assert m.info.channels == 2
+    assert np.max(np.abs(m.samples[:len(tx), 0] - tx)) <= 1.5 / 32768     # L = 고객 = tx 파일
+    assert np.max(np.abs(m.samples[:4000, 1])) == 0                        # R = 상담사 = rx 파일, 보정 무음
+    assert np.max(np.abs(m.samples[4000:4000 + len(rx), 1] - rx)) <= 1.5 / 32768
+    text = paths.read_text(paths.merge_txt_path(f, "k1"))
+    assert text.startswith("[00:00.00] 고객: t0 t1 t2\n") and "[00:01.50] 상담사: r0 r1 r2" in text   # 1.0 + 0.5초 보정
+    rec = paths.load_merge_record(f, "k1")
+    assert rec["agent_side"] == "rx" and rec["offset_ms"] == 500
+    names = {u["speaker"]: u["name"] for u in rec["utterances"]}
+    assert names == {"tx": "고객", "rx": "상담사"}                          # speaker는 파일 쪽, name은 역할
+    assert not d.side_badge.isVisibleTo(d)                                 # 기록과 같다
+
+
+def test_fr48_mono_sum_same_regardless_of_side_but_offset_follows_agent(mw, qtbot):
+    f = mw.folders
+    rx, tx = _half_tx(mw)
+    d = open_merge(mw, qtbot)
+    pick(d, "k1")
+    d.set_agent_side("rx")
+    d.offset_edit.setText("-250")                                          # 상담사(rx) 앞 0.25초 잘라냄
+    run(d, qtbot)
+    m = wavio.read(paths.merge_wav_path(f, "k1"))
+    n = len(rx) - 2000
+    expect = np.clip(tx[:n].astype(np.float64) + rx[2000:], -1, 1)
+    assert m.info.channels == 1 and np.max(np.abs(m.samples[:n, 0] - expect)) <= 1.5 / 32768
+
+
+def test_fr48_progress_steps_and_recognition_order(mw, qtbot):
+    """단계 번호는 역할 기준(2/4 고객, 3/4 상담사), 글자에 파일 쪽. 인식 차례도 고객 → 상담사."""
+    d = open_merge(mw, qtbot)
+    pick(d, "k1")
+    d.set_agent_side("rx")
+    seen = []
+    d.lbl_step.setText = lambda t, fn=d.lbl_step.setText: (seen.append(t), fn(t))[1]
+    run(d, qtbot)
+    assert [w.tag for w in FakeWorker.calls] == ["tx", "rx"]              # 고객(tx) 먼저
+    assert any(t.startswith("단계 2/4 · 고객(tx) 인식") for t in seen)
+    assert any(t.startswith("단계 3/4 · 상담사(rx) 인식") for t in seen)
+    assert not any("고객(rx)" in t or "상담사(tx)" in t for t in seen)
+
+
+def test_fr48_play_targets_follow_roles(mw, qtbot):
+    rx, tx = _half_tx(mw)
+    d = open_merge(mw, qtbot)
+    pick(d, "k1")
+    d.set_agent_side("rx")
+    d._sc["Ctrl+2"].activated.emit()                                       # 고객만 = tx 파일
+    assert d.target == "cust" and np.allclose(d._signal()[:, 0], tx)
+    assert "소리 끔" in d.tags["agent"].text() and "소리 끔" not in d.tags["cust"].text()
+    d._sc["Ctrl+3"].activated.emit()                                       # 상담사만 = rx 파일
+    assert d.target == "agent" and np.allclose(d._signal()[:, 0], rx)
+    d._sc["Ctrl+1"].activated.emit()
+    s = d._signal()
+    assert s.shape[1] == 2 and np.allclose(s[:, 0], tx) and np.allclose(s[:, 1], rx)   # L 고객, R 상담사
+
+
+def test_fr48_switch_while_playing_continues_at_same_position(mw, qtbot, fake_play):
+    d = open_merge(mw, qtbot)
+    pick(d, "k1")
+    fp = fake_play(d)
+    d.toggle_play()
+    fp.pos = 2.0
+    d.player.position.emit("merge", 2.0)
+    d.set_agent_side("rx")
+    assert fp.playing and fp.calls[-1] == (2, 2.0)
+
+
+def test_fr48_saved_restored_and_normalized(mw, qtbot):
+    d = open_merge(mw, qtbot)
+    d.set_agent_side("rx")
+    assert mw.cfg["merge"]["agent_side"] == "rx" and config.load()["merge"]["agent_side"] == "rx"
+    d.wav_ch["stereo"].click()                                             # 다른 옵션을 바꿔도 화자 지정은 유지
+    assert config.load()["merge"] == {"make_wav": True, "wav_channels": "stereo", "agent_side": "rx"}
+    d.reject()
+    w2 = MainWindow(config.load(), stt_factory=FakeWorker)
+    qtbot.addWidget(w2)
+    d2 = merge_window.MergeWindow(w2)
+    assert d2.agent_side() == "rx" and d2.agent_btn["rx"].isChecked()
+    cfg = config.load()
+    cfg["merge"]["agent_side"] = "고객"                                     # 잘못된 값 → tx
+    assert config.save(cfg) and config.load()["merge"]["agent_side"] == "tx"
+    w3 = MainWindow(cfg, stt_factory=FakeWorker)                           # 정리 안 된 설정을 받아도 창이 정리한다
+    qtbot.addWidget(w3)
+    assert merge_window.MergeWindow(w3).agent_side() == "tx"
+
+
+def test_fr48_badge_when_record_differs_keeps_done(mw, qtbot):
+    f = mw.folders
+    d = open_merge(mw, qtbot)
+    pick(d, "k1")
+    run(d, qtbot)
+    assert d.state_of(d.entries[0]) == "done" and not d.side_badge.isVisibleTo(d)
+    d.set_agent_side("rx")
+    assert d.side_badge.isVisibleTo(d) and "화자 지정 변경됨" in d.side_badge.text()
+    assert "화자 지정 변경됨" in d.msg.text() and "tx → 현재 상담사 rx" in d.msg.text()
+    assert d.state_of(d.entries[0]) == "done" and d.pair_list.item(0).text().startswith("✔")   # ✔ 유지(파일 기준)
+    assert paths.merge_agent_side(f, "k1") == "tx"                        # 파일은 바꾸지 않음
+    d.offset_edit.setText("100")                                           # 보정도 바뀌면 배지 하나로 합친다
+    assert d.offset_badge.isVisibleTo(d) and not d.side_badge.isVisibleTo(d)
+    assert d.offset_badge.text() == "⚠ 보정·화자 지정 변경됨(다시 병합 필요)"
+    d.offset_edit.setText("0")
+    assert d.side_badge.isVisibleTo(d) and not d.offset_badge.isVisibleTo(d)
+    d.set_agent_side("tx")
+    assert not d.side_badge.isVisibleTo(d) and not d.offset_badge.isVisibleTo(d)
+    d.set_agent_side("rx")
+    pick(d, "k2")                                                          # 미처리 쌍에는 배지 없음
+    assert not d.side_badge.isVisibleTo(d)
+
+
+def test_fr48_old_record_without_agent_side_is_tx(mw, qtbot):
+    f = mw.folders
+    d = open_merge(mw, qtbot)
+    pick(d, "k1")
+    run(d, qtbot)
+    p = paths.merge_json_path(f, "k1")
+    rec = json.loads(p.read_text(encoding="utf-8"))
+    del rec["agent_side"]                                                   # v0.3.0 이전 기록
+    p.write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
+    d.reject()
+    d = open_merge(mw, qtbot)
+    pick(d, "k1")
+    assert d.agent_rec == "tx" and not d.side_badge.isVisibleTo(d)
+    d.set_agent_side("rx")
+    assert d.side_badge.isVisibleTo(d)
+
+
+def test_fr48_disabled_while_busy(mw, qtbot):
+    mw.stt_factory = SlowWorker
+    d = open_merge(mw, qtbot)
+    pick(d, "k1")
+    d.run_pair()
+    assert d.job is not None
+    assert not d.agent_btn["tx"].isEnabled() and not d.agent_btn["rx"].isEnabled()
+    d.set_agent_side("rx")                                                 # 처리 중에는 바뀌지 않는다
+    assert d.agent_side() == "tx" and d.job.tasks[0].agent_side == "tx"
+    d.run_or_stop()
+    qtbot.waitUntil(lambda: d.job is None, timeout=3000)
+    assert d.agent_btn["tx"].isEnabled() and d.agent_btn["rx"].isEnabled()
+
+
+def test_fr48_switch_reuses_channel_results_and_remerges(mw, qtbot):
+    """처리한 쌍에서 화자 지정을 바꿔 다시 병합: 채널 결과를 다시 쓰므로 서버 요청 없음, 대화록 화자가 바뀐다."""
+    f = mw.folders
+    d = open_merge(mw, qtbot)
+    pick(d, "k1")
+    run(d, qtbot)
+    assert len(FakeWorker.calls) == 2
+    first = paths.load_merge_record(f, "k1")["utterances"][0]
+    assert (first["speaker"], first["name"]) == ("rx", "고객")
+    d.set_agent_side("rx")
+    mw.answers["asked"].clear()
+    run(d, qtbot)
+    assert mw.answers["asked"] == ["다시 병합"] and len(FakeWorker.calls) == 2   # 서버 요청 없음
+    assert paths.merge_agent_side(f, "k1") == "rx" and not d.side_badge.isVisibleTo(d)
+    rec = paths.load_merge_record(f, "k1")
+    first = rec["utterances"][0]
+    assert (first["speaker"], first["name"]) == ("tx", "고객")             # 같은 시각이면 고객(이제 tx) 먼저
+    assert all(u["name"] == ("상담사" if u["speaker"] == "rx" else "고객") for u in rec["utterances"])
+
+
+def test_fr48_batch_and_rerec_use_current_side(mw, qtbot, monkeypatch):
+    f = mw.folders
+    d = open_merge(mw, qtbot)
+    d.set_agent_side("rx")
+    monkeypatch.setattr(d, "choose_batch_mode", lambda *a: "todo")
+    d.start_batch()
+    assert all(t.agent_side == "rx" for t in d.job.tasks)
+    qtbot.waitUntil(lambda: d.job is None, timeout=8000)
+    if d.result_dialog is not None:
+        d.result_dialog.close()
+    assert paths.merge_agent_side(f, "k1") == "rx" and paths.merge_agent_side(f, "k2") == "rx"
+    pick(d, "k1")
+    d.set_agent_side("tx")
+    d.rerecognize()
+    assert d.job.tasks[0].agent_side == "tx"
+    qtbot.waitUntil(lambda: d.job is None, timeout=8000)
+    assert paths.merge_agent_side(f, "k1") == "tx"
