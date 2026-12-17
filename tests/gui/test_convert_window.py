@@ -466,3 +466,62 @@ def test_auto_stt_into_source_folders_updates_main(auto, qtbot):
     run_all(d, qtbot)
     assert DECODED == [] and auto.src_text.toPlainText() == "인식된 문장입니다"
     d.reject()
+
+
+@default_dirs
+def test_recognized_text_is_shown(auto, qtbot):
+    """인식이 끝나면 문장을 보인다. 줄을 고르면 그 파일에 머물고, 실패·미인식은 상태를 알린다."""
+    d = open_convert(auto, qtbot)
+    assert d.txt_pane.isVisible() and d.text.isReadOnly() and d.text.toPlainText() == ""
+    check_only(d, "k1_rx.mp3", "k1_tx.M4A")
+    run_all(d, qtbot)
+    assert d.lbl_text.text() == "인식 내용 · k1_tx.M4A · 9자"           # 마지막에 끝난 파일을 따라감
+    assert d.text.toPlainText() == "인식된 문장입니다"
+    (auto.src_dir / "codec-stt" / "k1_rx.stt.txt").write_text("첫 파일 문장", encoding="utf-8")
+    d.table.setCurrentCell(names(d).index("k1_rx.mp3"), COL_NAME)
+    assert d.text.toPlainText() == "첫 파일 문장"
+    d.table.setCurrentCell(names(d).index("x_bad.mp3"), COL_NAME)
+    assert d.text.toPlainText() == "" and "아직 음성인식한 Text가 없습니다" in d.text.placeholderText()
+    d.chk_stt.setChecked(False)
+    assert not d.txt_pane.isVisible()
+    d.reject()
+    d = open_convert(auto, qtbot)                                        # 다시 열면 고른 줄 없이 시작
+    d.chk_stt.setChecked(True)
+    assert d.lbl_text.text() == "인식 내용" and d.text.toPlainText() == ""
+    d.table.setCurrentCell(names(d).index("k1_rx.mp3"), COL_NAME)
+    assert stt(d, "k1_rx.mp3") == "✔ Text 있음" and d.text.toPlainText() == "첫 파일 문장"   # 이전에 저장한 Text도 봄
+    d.reject()
+
+
+@default_dirs
+def test_picked_row_stays_while_others_finish(auto, qtbot):
+    auto.stt_factory = StuckWorker
+    d = open_convert(auto, qtbot)
+    check_only(d, "k1_rx.mp3", "k1_tx.M4A")
+    d.btn_run.click()
+    qtbot.waitUntil(lambda: d.worker is None and isinstance(d.stt_worker, StuckWorker), timeout=5000)
+    qtbot.mouseClick(d.table.viewport(), Qt.MouseButton.LeftButton,
+                     pos=d.table.visualItemRect(d.table.item(names(d).index("k1_tx.M4A"), COL_STATE)).center())
+    assert d.text.placeholderText() == "음성인식 차례를 기다리는 중입니다."
+    d.stt_worker.result.emit(d.stt_worker, {"transcript": "첫째", "words": []}, "")
+    assert stt(d, "k1_rx.mp3").startswith("✔ 인식 완료")
+    assert d.lbl_text.text() == "인식 내용 · k1_tx.M4A" and d.text.toPlainText() == ""      # 고른 줄에 머묾
+    qtbot.waitUntil(lambda: isinstance(d.stt_worker, StuckWorker), timeout=3000)
+    assert d.text.placeholderText() == "음성인식 중입니다…"
+    d.stt_worker.result.emit(d.stt_worker, {"transcript": "둘째", "words": []}, "")
+    qtbot.waitUntil(lambda: not d.busy, timeout=3000)
+    assert d.text.toPlainText() == "둘째"
+    d.reject()
+
+
+@default_dirs
+def test_failed_rerecognition_shows_previous_text(auto, qtbot):
+    d = open_convert(auto, qtbot)
+    check_only(d, "k1_rx.mp3")
+    run_all(d, qtbot)
+    FakeWorker.reply = (None, "연결 실패")
+    d.chk_over.setChecked(True)
+    check_only(d, "k1_rx.mp3")
+    run_all(d, qtbot)
+    assert d.text.toPlainText() == "인식된 문장입니다" and d.lbl_text.text().endswith("이전에 저장한 Text")
+    d.reject()
