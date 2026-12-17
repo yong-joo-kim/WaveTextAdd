@@ -7,6 +7,7 @@
 변환은 workers.ConvertWorker(작업 스레드)가 하고, 이 창은 진행 신호를 바운드 메서드로 받는다(람다 연결 금지).
 [변환 후 자동 음성인식]을 켜면(FR-50) 변환이 끝난 파일부터 하나씩 음성인식해 '코덱 변환 Text' 폴더(비우면 원본\\codec-stt)에
 이름.stt.txt·이름.stt.json으로 저장한다. 변환은 인식을 기다리지 않고 계속한다. 이미 있는 .wav는 Text가 없을 때 체크해 인식만 할 수 있다.
+목록 아래 '인식 내용' 칸(읽기 전용)에 인식이 끝난 파일의 문장을 보인다. 줄을 누르면 그 파일로 고정한다.
 창이 열려 있는 동안 메인 창은 쓸 수 없다(모달).
 """
 from collections import deque
@@ -15,8 +16,9 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QGuiApplication
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QProgressBar,
-                               QPushButton, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout)
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QHBoxLayout, QHeaderView, QLabel, QPlainTextEdit,
+                               QProgressBar, QPushButton, QSizePolicy, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout,
+                               QWidget)
 
 from wavetextadd import config, paths
 from wavetextadd.audio import transcode
@@ -81,6 +83,9 @@ class ConvertWindow(QDialog):
         self.stt_res = {"ok": [], "failed": [], "stopped": []}
         self._conv_res = None         # 변환이 끝난 결과. 인식까지 끝나야 마무리한다
         self._step_conv = self._step_stt = ""
+        self._follow = True           # 인식이 끝난 파일의 문장을 따라가며 보인다. 사용자가 줄을 고르면 끈다(시작할 때 다시 켬)
+        self._moving = False          # 프로그램이 줄을 옮기는 중
+        self._shown = None            # 인식 내용 칸에 보이는 (줄 번호, 음성인식 상태)
         self.setWindowTitle("음성 변환")
         self.setModal(True)
         self._build()
@@ -165,7 +170,28 @@ class ConvertWindow(QDialog):
         t.setColumnWidth(COL_KIND, 70)
         t.setColumnWidth(COL_SIZE, 100)
         t.itemChanged.connect(self._item_changed)
-        root.addWidget(t, 1)
+        t.currentCellChanged.connect(self._row_picked)
+        t.cellClicked.connect(self._row_picked)  # 이미 보이던 줄을 눌러도 그 줄로 고정한다
+        self.txt_pane = QWidget()     # 인식 내용 (FR-50): 자동 음성인식을 켰을 때만 보인다
+        tv = QVBoxLayout(self.txt_pane)
+        tv.setContentsMargins(0, 6, 0, 0)
+        tv.setSpacing(4)
+        self.lbl_text = QLabel()
+        self.lbl_text.setStyleSheet("font-weight:700;")
+        self.lbl_text.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.text = QPlainTextEdit(readOnly=True)
+        self.text.setAccessibleName("인식 내용 (읽기 전용)")
+        self.text.setMinimumHeight(60)
+        tv.addWidget(self.lbl_text)
+        tv.addWidget(self.text, 1)
+        self.txt_pane.setVisible(self.chk_stt.isChecked())
+        sp = self.split = QSplitter(Qt.Orientation.Vertical)
+        sp.setChildrenCollapsible(False)
+        sp.addWidget(t)
+        sp.addWidget(self.txt_pane)
+        sp.setStretchFactor(0, 3)
+        sp.setStretchFactor(1, 2)
+        root.addWidget(sp, 1)
         self.prog = QProgressBar(textVisible=False)
         self.prog.setRange(0, 1000)
         root.addWidget(self.prog)
@@ -270,7 +296,56 @@ class ConvertWindow(QDialog):
             self._set_check(i, self._checkable(r) and not r.exists)
             self._row_text(i)
         self._filling = False
+        self._follow = True
+        self._move_to(-1)
+        self._shown = None
+        self._show_text()
         self._update_sum()
+
+    # ---------- 인식 내용 (FR-50) ----------
+    def _move_to(self, i):
+        self._moving = True
+        self.table.setCurrentCell(i, COL_NAME if i >= 0 else -1)
+        self._moving = False
+
+    def _row_picked(self, *_):
+        """목록에서 줄을 고름: 사용자가 골랐으면 그 파일의 문장에 머문다(다음 인식이 끝나도 바꾸지 않음)."""
+        if self._moving or self._filling:
+            return
+        self._follow = False
+        self._show_text()
+
+    def _show_text(self):
+        """고른 줄의 저장된 Text를 보인다. 인식 전·중·실패면 그 상태를 알린다."""
+        i = self.table.currentRow()
+        if not 0 <= i < len(self.rows):
+            self._shown = None
+            self.lbl_text.setText("인식 내용")
+            self.text.setPlainText("")
+            self.text.setPlaceholderText("인식이 끝나면 문장이 여기에 보입니다. 목록에서 파일을 누르면 그 파일의 문장을 봅니다.")
+            return
+        r = self.rows[i]
+        if self._shown == (i, r.stt):
+            return
+        self._shown = (i, r.stt)
+        text = None
+        if r.stt not in ("queued", "busy") and not r.clash and self.txt_dir is not None:
+            try:
+                text = paths.read_text(paths.codec_txt_path(self.main.folders, r.t.dst.stem))
+            except OSError as e:
+                self.lbl_text.setText(f"인식 내용 · {r.t.src.name}")
+                self.text.setPlainText("")
+                self.text.setPlaceholderText(f"Text를 읽을 수 없습니다: {e}")
+                return
+        head = f"인식 내용 · {r.t.src.name}"
+        if text is not None and text.strip():
+            head += f" · {len(text.strip()):,}자" + (" · 이전에 저장한 Text" if r.stt in ("fail", "stopped") else "")
+        self.lbl_text.setText(head)
+        self.text.setPlainText(text or "")
+        self.text.setPlaceholderText("인식된 문장이 없습니다." if text is not None else
+                                     {"queued": "음성인식 차례를 기다리는 중입니다.", "busy": "음성인식 중입니다…",
+                                      "fail": f"음성인식 실패: {r.stt_msg}", "stopped": "음성인식을 중지했습니다."}
+                                     .get(r.stt, "아직 음성인식한 Text가 없습니다."))
 
     def _set_check(self, i, on):
         it = self.table.item(i, COL_NAME)
@@ -318,6 +393,8 @@ class ConvertWindow(QDialog):
         it.setText(text)
         it.setToolTip(text + (f"\n저장: {paths.codec_txt_path(self.main.folders, r.t.dst.stem)}" if self.txt_dir is not None and not r.clash else ""))
         it.setForeground(QColor(color))
+        if i == self.table.currentRow() and not self._filling:
+            self._show_text()
 
     def checked_rows(self):
         return [i for i in range(len(self.rows))
@@ -367,6 +444,7 @@ class ConvertWindow(QDialog):
         self.main.cfg["convert"] = {"auto_stt": bool(on)}
         self.main._save_cfg()
         self.table.setColumnHidden(COL_STT, not on)
+        self.txt_pane.setVisible(on)
         self._filling = True
         for i in range(len(self.rows)):
             self._set_check(i, self.table.item(i, COL_NAME).checkState() == Qt.CheckState.Checked)
@@ -407,6 +485,7 @@ class ConvertWindow(QDialog):
         if auto:
             for i in replace:
                 self.rows[i].replace = True
+        self._follow = True
         self.stt_queue.clear()
         self.stt_done, self.stt_ratio = 0, 0.0
         self.stt_res = {"ok": [], "failed": [], "stopped": []}
@@ -603,6 +682,9 @@ class ConvertWindow(QDialog):
         self.stt_ratio = 0.0
         self._step_stt = ""
         self._row_text(idx)
+        if self._follow and not why:  # 방금 인식한 문장을 보인다
+            self._move_to(idx)
+            self._show_text()
         self._show_step()
         self._show_progress()
         self._next_stt()
