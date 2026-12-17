@@ -12,7 +12,7 @@ from tests.gui.test_main_window import FakeWorker
 from wavetextadd import config
 from wavetextadd.audio import transcode, wavio
 from wavetextadd.ui import convert_window, dialogs
-from wavetextadd.ui.convert_window import COL_NAME, COL_STATE
+from wavetextadd.ui.convert_window import COL_NAME, COL_STATE, COL_STT
 from wavetextadd.ui.main_window import MainWindow
 
 DECODED = []
@@ -305,4 +305,164 @@ def test_empty_folder_message_and_main_hint(qtbot, tmp_path, monkeypatch):
     (src / "only.mp3").unlink()
     d = open_convert(w, qtbot)
     assert d.rows == [] and "mp3·m4a 파일이 없습니다" in d.msg.text() and not d.btn_run.isEnabled()
+    d.reject()
+
+
+# ================= 변환 후 자동 음성인식 (FR-50) =================
+@pytest.fixture
+def auto(cw):
+    """자동 음성인식을 켠 상태로 시작한다."""
+    FakeWorker.reply, FakeWorker.calls = ("인식된 문장입니다", ""), []
+    cw.cfg["convert"] = {"auto_stt": True}
+    yield cw
+    FakeWorker.reply = ("인식된 문장입니다", "")
+
+
+def stt(d, name):
+    return d.table.item(names(d).index(name), COL_STT).text()
+
+
+def run_all(d, qtbot):
+    d.btn_run.click()
+    qtbot.waitUntil(lambda: not d.busy, timeout=10000)
+
+
+def check_only(d, *want):
+    d.check_none()
+    for n in want:
+        d.table.item(names(d).index(n), COL_NAME).setCheckState(Qt.CheckState.Checked)
+
+
+default_dirs = pytest.mark.parametrize("cw", ["default"], indirect=True)
+
+
+@default_dirs
+def test_auto_stt_off_by_default_and_option_persists(cw, qtbot):
+    FakeWorker.calls = []
+    d = open_convert(cw, qtbot)
+    assert not d.chk_stt.isChecked() and d.table.isColumnHidden(COL_STT)
+    run_all(d, qtbot)
+    assert not FakeWorker.calls and not (cw.src_dir / "codec-stt").exists()
+    d.chk_stt.setChecked(True)
+    assert not d.table.isColumnHidden(COL_STT) and config.load()["convert"] == {"auto_stt": True}
+    d.reject()
+
+
+@default_dirs
+def test_auto_stt_saves_text_per_file(auto, qtbot):
+    out, txt = auto.src_dir / "codec-wav", auto.src_dir / "codec-stt"
+    d = open_convert(auto, qtbot)
+    assert d.chk_stt.isChecked() and d.lbl_txt.text() == f"Text 저장 위치: {txt} (기본값)"
+    run_all(d, qtbot)
+    ok = ["a_0001", "k1_rx", "k1_tx", "z_last"]
+    assert sorted(p.name for p in txt.iterdir()) == sorted(f"{n}.stt.{e}" for n in ok for e in ("json", "txt"))
+    assert (txt / "k1_rx.stt.txt").read_text(encoding="utf-8") == "인식된 문장입니다"
+    assert "w11" in (txt / "k1_rx.stt.json").read_text(encoding="utf-8")       # 단어 시간도 저장
+    assert len(FakeWorker.calls) == 4 and all(c.cfg["result"]["word_alignment"] for c in FakeWorker.calls)
+    assert all(len(c.pcm) == wavio.read_info(out / "k1_rx.wav").frames * 2 for c in FakeWorker.calls)  # 8kHz 16bit 모노
+    assert stt(d, "k1_rx.mp3") == "✔ 인식 완료 · 9자" and stt(d, "x_bad.mp3") == "-"                # 변환 실패는 인식 안 함
+    assert "음성인식 완료 4개 · 실패 0개" in d.lbl_step.text() and d.prog.value() == 1000
+    assert f"인식 Text는 {txt}에 저장했습니다" in d.msg.toolTip()
+    assert not auto._workers and d.chk_stt.isEnabled()
+    d.reject()
+
+
+@default_dirs
+def test_auto_stt_failure_continues_and_retries_without_converting(auto, qtbot):
+    FakeWorker.reply = (None, "연결 실패")
+    d = open_convert(auto, qtbot)
+    check_only(d, "k1_rx.mp3", "k1_tx.M4A")
+    run_all(d, qtbot)
+    assert stt(d, "k1_rx.mp3") == "✕ 인식 실패: 연결 실패" and stt(d, "k1_tx.M4A") == "✕ 인식 실패: 연결 실패"
+    assert (auto.src_dir / "codec-wav" / "k1_rx.wav").exists() and not (auto.src_dir / "codec-stt").exists()
+    assert "음성인식 실패 2개" in d.msg.toolTip()
+    FakeWorker.reply = ("인식된 문장입니다", "")
+    DECODED.clear()
+    check_only(d, "k1_rx.mp3")
+    assert checked(d) == ["k1_rx.mp3"]                                  # 이미 있음이지만 Text가 없어 고를 수 있다
+    run_all(d, qtbot)
+    assert DECODED == [] and stt(d, "k1_rx.mp3").startswith("✔ 인식 완료")
+    check_only(d, "k1_rx.mp3")
+    assert checked(d) == []                                              # Text까지 있으면 고를 수 없다
+    d.reject()
+
+
+@default_dirs
+def test_auto_stt_keeps_existing_text_unless_overwrite(auto, qtbot):
+    txt = auto.src_dir / "codec-stt"
+    txt.mkdir()
+    (txt / "k1_rx.stt.txt").write_text("고친 문장", encoding="utf-8")
+    d = open_convert(auto, qtbot)
+    assert stt(d, "k1_rx.mp3") == "✔ Text 있음"
+    check_only(d, "k1_rx.mp3")
+    run_all(d, qtbot)
+    assert stt(d, "k1_rx.mp3") == "✔ Text 있음 · 인식 안 함" and not FakeWorker.calls
+    assert (txt / "k1_rx.stt.txt").read_text(encoding="utf-8") == "고친 문장"
+    # 덮어쓰기를 확인하면 Text도 새로 만든다. 인식이 실패하면 기존 Text를 두고, 다시 하면 인식만 한다
+    d.chk_over.setChecked(True)
+    check_only(d, "k1_rx.mp3")
+    FakeWorker.reply = (None, "연결 실패")
+    run_all(d, qtbot)
+    assert auto.answers["asked"] == ["덮어쓰기 확인"]
+    assert (txt / "k1_rx.stt.txt").read_text(encoding="utf-8") == "고친 문장"
+    d.chk_over.setChecked(False)
+    FakeWorker.reply = ("새 문장", "")
+    check_only(d, "k1_rx.mp3")
+    run_all(d, qtbot)
+    assert (txt / "k1_rx.stt.txt").read_text(encoding="utf-8") == "새 문장"
+    d.reject()
+
+
+@default_dirs
+def test_auto_stt_needs_server_setting(auto, qtbot):
+    auto.cfg["stt"]["api_key"] = ""
+    d = open_convert(auto, qtbot)
+    d.btn_run.click()
+    assert not d.busy and DECODED == [] and "API 키가 없습니다" in d.msg.text()
+    d.chk_stt.setChecked(False)                                          # 끄면 변환만 할 수 있다
+    run_all(d, qtbot)
+    assert (auto.src_dir / "codec-wav" / "k1_rx.wav").exists()
+    d.reject()
+
+
+class StuckWorker(FakeWorker):
+    """결과가 오지 않는 인식 작업자. 중지하면 늦게 결과를 보낸다."""
+    def start(self):
+        pass
+
+    def cancel(self):
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(50, lambda: self.result.emit(self, {"transcript": "늦은 결과", "words": []}, ""))
+
+
+@default_dirs
+@pytest.mark.parametrize("close", [False, True])
+def test_auto_stt_stop_discards_late_result(auto, qtbot, close):
+    auto.stt_factory = StuckWorker
+    d = open_convert(auto, qtbot)
+    check_only(d, "k1_rx.mp3", "k1_tx.M4A")
+    d.btn_run.click()
+    qtbot.waitUntil(lambda: d.worker is None and stt(d, "k1_rx.mp3").startswith("● 인식 중")
+                    and isinstance(d.stt_worker, StuckWorker), timeout=5000)
+    assert d.busy and d.btn_stop.isEnabled() and not d.btn_run.isEnabled()   # 변환은 끝났고 인식만 남음
+    assert stt(d, "k1_tx.M4A") == "… 인식 대기"
+    d.reject() if close else d.btn_stop.click()
+    assert not d.busy and d.isVisible() is not close
+    assert auto.answers["asked"] == (["변환 중입니다"] if close else [])
+    assert stt(d, "k1_rx.mp3") == "■ 인식 중지됨" and "중지 2개" in d.lbl_step.text()
+    qtbot.waitUntil(lambda: not auto._workers, timeout=3000)
+    assert not (auto.src_dir / "codec-stt").exists()                    # 늦게 온 결과는 저장하지 않는다
+    assert (auto.src_dir / "codec-wav" / "k1_rx.wav").exists()          # 끝난 변환은 그대로
+    if not close:
+        d.reject()
+
+
+def test_auto_stt_into_source_folders_updates_main(auto, qtbot):
+    """코덱 변환 Wav = 원본 음성 폴더, 코덱 변환 Text = 원본 음성인식 Text이면 메인 ②에 바로 보인다."""
+    from dataclasses import replace
+    auto.open_folders(replace(auto.folders, codec_txt=str(auto.folders.full_dir)))
+    d = open_convert(auto, qtbot)
+    check_only(d, "a_0001.mp3")                                         # 이미 있는 .wav: 인식만
+    run_all(d, qtbot)
+    assert DECODED == [] and auto.src_text.toPlainText() == "인식된 문장입니다"
     d.reject()

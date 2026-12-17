@@ -225,7 +225,7 @@ def test_folder_dialog_requires_source(qtbot, tmp_path):
     assert dlg.result() == 0 and "필수" in dlg.src_hint.text()
     dlg.src.setText(str(tmp_path))
     assert list(dlg.edits) == ["full", "wav", "part_txt", "auto_wav", "auto_txt", "merge_wav", "merge_txt",
-                               "codec_wav"]  # v0.2.0 FR-02: 7곳 + v0.3.0 FR-49: 코덱 변환 Wav
+                               "codec_wav", "codec_txt"]  # v0.2.0 FR-02: 7곳 + FR-49: 코덱 변환 Wav + FR-50: 코덱 변환 Text
     assert dlg.edits["wav"].placeholderText() == f"비우면: {tmp_path}\\manual-part-wav"
     assert dlg.edits["auto_txt"].placeholderText() == f"비우면: {tmp_path}\\auto-part-stt"
     dlg.edits["wav"].setText(str(tmp_path / "W"))
@@ -245,9 +245,12 @@ def test_folder_dialog_codec_wav_row(qtbot, tmp_path):
     assert dlg.edits["codec_wav"].placeholderText() == f"비우면: {tmp_path}\\codec-wav"
     assert "코덱 변환 Wav" in [w.text() for w in dlg.findChildren(QLabel)]
     assert dlg.folders().codec_wav == "" and dlg.folders().codec_wav_dir == tmp_path / "codec-wav"
+    assert dlg.edits["codec_txt"].placeholderText() == f"비우면: {tmp_path}\\codec-stt"      # FR-50
+    assert "코덱 변환 Text" in [w.text() for w in dlg.findChildren(QLabel)]
     dlg.edits["codec_wav"].setText(str(tmp_path / "C"))
+    dlg.edits["codec_txt"].setText(str(tmp_path / "CT"))
     dlg.accept()
-    assert dlg.result() == 1 and dlg.folders().codec_wav_dir == tmp_path / "C"
+    assert dlg.result() == 1 and dlg.folders().codec_wav_dir == tmp_path / "C" and dlg.folders().codec_txt_dir == tmp_path / "CT"
     again = dialogs.FolderDialog(dlg.folders(), None)
     qtbot.addWidget(again)
     assert again.edits["codec_wav"].text() == str(tmp_path / "C")

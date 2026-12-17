@@ -150,3 +150,28 @@ def test_codec_wav_folder_default_and_specified(tmp_path):
         Folders().codec_wav_dir
     from wavetextadd import config
     assert config.DEFAULT["folders"]["codec_wav"] == ""
+
+
+def test_codec_txt_folder_and_result_files(tmp_path):
+    """코덱 변환 Text(변환 후 자동 음성인식, FR-50): 기본 원본\\codec-stt, 지정·예전 설정, 원본 음성인식 Text와 같은 파일 형식."""
+    f = Folders(src=str(tmp_path))
+    assert f.codec_txt_dir == tmp_path / "codec-stt" and paths.FOLDER_LABELS["codec_txt"] == "코덱 변환 Text"
+    assert Folders(src=str(tmp_path), codec_txt=str(tmp_path / "T")).codec_txt_dir == tmp_path / "T"
+    assert Folders.from_dict({"src": "D:/a"}).codec_txt == ""
+    words = [{"word": "네", "start": 0.1, "end": 0.3}]
+    paths.save_codec_result(f, "a_rx", " 네 \n", words)
+    assert (tmp_path / "codec-stt" / "a_rx.stt.txt").read_text(encoding="utf-8") == "네"
+    used = Folders(src=str(tmp_path), full=str(tmp_path / "codec-stt"))   # 원본 음성인식 Text로 지정하면 그대로 쓰인다
+    assert paths.channel_result(used, "a_rx") == ("words", words)
+    paths.save_meta(used, "a_rx", {"words": words, "parts": {"1": [0.0, 1.0]}})
+    paths.save_codec_result(f, "a_rx", "예", [])
+    assert paths.load_meta(used, "a_rx") == {"words": [], "parts": {"1": [0.0, 1.0]}}   # 분할 구간 기록 유지
+
+
+def test_convert_option_defaults_and_bad_values(tmp_path):
+    from wavetextadd import config
+    p = tmp_path / "c.json"
+    assert config.load(p)["convert"] == {"auto_stt": False}
+    for text, want in (('{"convert": {"auto_stt": true}}', True), ('{"convert": {"auto_stt": "yes"}}', False), ('{"convert": 3}', False)):
+        p.write_text(text, encoding="utf-8")
+        assert config.load(p)["convert"] == {"auto_stt": want}
