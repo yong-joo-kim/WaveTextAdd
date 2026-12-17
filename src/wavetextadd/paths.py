@@ -8,6 +8,7 @@
 - 병합 음성 Wav:             {키}.merge.wav         (미지정 시 원본\\merge-wav)  — 대화 병합 (FR-35, 생성 옵션 FR-47)
 - 병합 음성인식 Text:        {키}.merge.stt.txt·.merge.stt.json (미지정 시 원본\\merge-stt) — 대화 병합 (FR-39)
 - 코덱 변환 Wav:             {mp3·m4a 이름}.wav    (미지정 시 원본\\codec-wav) — 음성 변환 (FR-49)
+- 코덱 변환 Text:            {mp3·m4a 이름}.stt.txt·.stt.json (미지정 시 원본\\codec-stt) — 변환 후 자동 음성인식 (FR-50)
 """
 import json
 import os
@@ -23,7 +24,7 @@ PART_TXT_RE = re.compile(r"^(?P<base>.+)\.stt-(?P<n>\d+)\.txt$", re.IGNORECASE)
 MERGE_WAV_RE = re.compile(r"^(?P<key>.+)\.merge\.wav$", re.IGNORECASE)
 DEFAULT_SUBDIRS = {"full": "full-stt", "wav": "manual-part-wav", "part_txt": "manual-part-stt",
                    "auto_wav": "auto-part-wav", "auto_txt": "auto-part-stt",
-                   "merge_wav": "merge-wav", "merge_txt": "merge-stt", "codec_wav": "codec-wav"}
+                   "merge_wav": "merge-wav", "merge_txt": "merge-stt", "codec_wav": "codec-wav", "codec_txt": "codec-stt"}
 FOLDER_KEYS = tuple(DEFAULT_SUBDIRS)
 
 
@@ -38,6 +39,7 @@ class Folders:
     merge_wav: str = ""  # 병합 음성 Wav 폴더 (v0.2.0)
     merge_txt: str = ""  # 병합 음성인식 Text 폴더 (v0.2.0)
     codec_wav: str = ""  # 코덱 변환 Wav 폴더: 음성 변환(mp3·m4a → .wav) 저장 위치 (v0.3.0, FR-49)
+    codec_txt: str = ""  # 코덱 변환 Text 폴더: 변환한 .wav의 자동 음성인식 결과 (FR-50)
 
     def resolve(self, key):
         """지정했으면 그 폴더, 비었으면 원본 아래 기본 폴더."""
@@ -80,6 +82,10 @@ class Folders:
     def codec_wav_dir(self):
         return self.resolve("codec_wav")
 
+    @property
+    def codec_txt_dir(self):
+        return self.resolve("codec_txt")
+
     @classmethod
     def from_dict(cls, d):
         """설정 파일의 folders 값으로 만든다. 모르는 키나 문자열이 아닌 값은 무시한다(다른 버전 설정으로도 시작, V3-3)."""
@@ -90,12 +96,17 @@ class Folders:
 
 FOLDER_LABELS = {"full": "원본 음성인식 Text", "wav": "사용자 분할 음성 Wav", "part_txt": "사용자 분할 음성인식 Text",
                  "auto_wav": "자동 분할 음성 Wav", "auto_txt": "자동 분할 음성인식 Text",
-                 "merge_wav": "병합 음성 Wav", "merge_txt": "병합 음성인식 Text", "codec_wav": "코덱 변환 Wav"}
+                 "merge_wav": "병합 음성 Wav", "merge_txt": "병합 음성인식 Text", "codec_wav": "코덱 변환 Wav",
+                 "codec_txt": "코덱 변환 Text"}
 MERGE_CONFLICT_MESSAGE = "병합 폴더는 사용자 분할·자동 분할 폴더와 같은 폴더로 지정할 수 없습니다. 빨간 칸을 고치세요."
 
 
 def _norm(p):
     return os.path.normcase(os.path.abspath(str(p)))
+
+
+def same_dir(a, b):
+    return _norm(a) == _norm(b)
 
 
 def folder_conflict(folders):
@@ -152,8 +163,12 @@ def meta_path(folders, base):
 
 def load_meta(folders, base):
     """{"words": [{"word","start","end"}], "parts": {"N": [시작, 끝]}} — 없거나 깨졌으면 빈 기록."""
+    return _read_meta(meta_path(folders, base))
+
+
+def _read_meta(path):
     try:
-        m = json.loads(Path(meta_path(folders, base)).read_text(encoding="utf-8"))
+        m = json.loads(Path(path).read_text(encoding="utf-8"))
         if isinstance(m, dict):
             return {"words": m.get("words") or [], "parts": m.get("parts") or {}}
     except (OSError, ValueError):
@@ -319,6 +334,25 @@ def write_text_atomic(path, text):
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
+
+
+# ================= 코덱 변환 Text (FR-50) =================
+def codec_txt_path(folders, base):
+    return folders.codec_txt_dir / f"{base}.stt.txt"
+
+
+def codec_json_path(folders, base):
+    return folders.codec_txt_dir / f"{base}.stt.json"
+
+
+def save_codec_result(folders, base, text, words):
+    """변환한 .wav의 인식 결과를 원본 음성인식 Text와 같은 형식으로 저장한다(원본 음성인식 Text 폴더로 지정하면 그대로 쓰인다).
+    문장(.stt.txt)이 있으면 인식 완료로 보므로 단어 시간을 먼저 쓴다. 같은 폴더를 쓰면 분할 구간 기록(parts)은 유지한다."""
+    path = codec_json_path(folders, base)
+    meta = _read_meta(path)
+    meta["words"] = list(words)
+    write_text_atomic(path, json.dumps(meta, ensure_ascii=False, indent=1))
+    write_text_atomic(codec_txt_path(folders, base), (text or "").strip())
 
 
 # ================= 대화 병합 (v0.2.0, FR-35·FR-36·FR-39) =================

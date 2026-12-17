@@ -2536,9 +2536,9 @@ class MainWindow(QMainWindow):
             self.st_sel.setText(f"{s[0]:.3f} to {s[1]:.3f} ({s[1] - s[0]:.3f})" if s else f"0.000 to {a.duration:.3f} (전체)")
         done = sum(1 for p in self.sources if self.counts.get(p.stem.lower()))
         try:  # 저장 폴더 7곳: 마지막 폴더 이름만, 직접 지정은 *, 전체 경로·확정 문구는 풍선 도움말 (D-06, FR-19)
-            f = self.folders  # 코덱 변환 Wav(음성 변환 저장 위치)는 작업 결과 폴더가 아니므로 풍선 도움말에만 보인다 (FR-49)
+            f = self.folders  # 코덱 변환 Wav·Text(음성 변환 저장 위치)는 작업 결과 폴더가 아니므로 풍선 도움말에만 보인다 (FR-49, FR-50)
             short = " · ".join(f"{f.resolve(k).name}{'*' if getattr(f, k).strip() else ''}"
-                               for k in paths.FOLDER_KEYS if k != "codec_wav")
+                               for k in paths.FOLDER_KEYS if not k.startswith("codec_"))
             tip = "\n".join(f"{paths.FOLDER_LABELS[k]} → {self._dir_note(k)}" for k in paths.FOLDER_KEYS)
         except ValueError:
             short = tip = "저장 폴더 미설정"

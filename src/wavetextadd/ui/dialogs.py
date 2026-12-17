@@ -1,4 +1,4 @@
-"""대화상자: 저장 폴더 설정(FR-01, FR-02, 코덱 변환 Wav FR-49), 음성인식 설정(FR-20), 단축키 안내(FR-21)."""
+"""대화상자: 저장 폴더 설정(FR-01, FR-02, 코덱 변환 Wav FR-49, 코덱 변환 Text FR-50), 음성인식 설정(FR-20), 단축키 안내(FR-21)."""
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -59,6 +59,7 @@ class FolderDialog(QDialog):
         ("merge_wav", "병합 음성 Wav", "대화 병합 음성 <b>키.merge.wav</b> (모노: 고객+상담사, 스테레오: L=고객, R=상담사 · 기본 rx=고객, tx=상담사)"),
         ("merge_txt", "병합 음성인식 Text", "대화록 <b>키.merge.stt.txt</b>, 단어·화자·병합 시각·보정값 <b>키.merge.stt.json</b>"),
         ("codec_wav", "코덱 변환 Wav", "음성 변환(F8)으로 mp3·m4a를 바꾼 음성파일 <b>원본이름.wav</b> (PCM 16 bit, 8000 Hz, mono)"),
+        ("codec_txt", "코덱 변환 Text", "음성 변환(F8)의 자동 음성인식 결과 <b>원본이름.stt.txt</b>, 단어 시간 <b>원본이름.stt.json</b>"),
     ]
 
     def __init__(self, folders, parent=None):

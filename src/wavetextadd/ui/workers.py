@@ -331,6 +331,15 @@ class MergeJob(QObject):
 
 
 # ================= 음성 변환 (v0.3.0, FR-49) =================
+def read_stt_pcm(path):
+    """작업 스레드: 변환한 .wav를 읽어 인식용 PCM으로 (FR-50). (pcm, "") 또는 (None, 이유)."""
+    try:
+        a = wavio.read(path)
+    except (wavio.UnsupportedWav, OSError) as e:
+        return None, f".wav를 읽을 수 없음: {e}"
+    return convert.to_stt_pcm(a.samples, a.rate), ""
+
+
 class ConvertWorker(QThread):
     """mp3·m4a를 차례로 8000 Hz·16 bit·모노 .wav로 바꾼다. 디코딩(QAudioDecoder)도 이 스레드 안에서
     지역 이벤트 루프로 돌린다(ui.decoder.qt_decode). 한 파일이 실패해도 다음 파일을 계속한다.
